@@ -56,7 +56,7 @@ def _overload(ctx):
     _pump(app)
 
 
-@step("hızlı komut: İngilizce tarih / saat / #kategori / !öncelik / tekrar / harcama, tekrarlayan görev + geri al")
+@step("hızlı komut: Türkçe ve İngilizce tarih / saat / #kategori / !öncelik / tekrar / harcama, tekrarlayan görev + geri al")
 def _quick(ctx):
     win, app, store, shots = ctx["win"], ctx["app"], ctx["store"], ctx["shots"]
     from erk import quick
@@ -79,6 +79,27 @@ def _quick(ctx):
     assert P("x next week")["due"] == "2026-11-23" and P("x tonight")["time"] == "20:00"
     coll, e = quick.parse("spent 85,5 lunch with ali", td)
     assert coll == "transactions" and e["amount"] == 85.5 and e["category"] == "Dışarıda yemek" and e["note"] == "with ali"
+    # Türkçe kalıplar
+    x = P("annemi ara yarın saat 18 #sosyal !")
+    assert (x["title"], x["due"], x["time"], x["category"], x["priority"]) == \
+        ("annemi ara", "2026-11-19", "18:00", "social", "high"), x
+    x = P("rapor cuma saat 14-16 #iş +thes")
+    assert (x["title"], x["due"], x["time"], x["end"], x["category"], x["project"]) == \
+        ("rapor", "2026-11-20", "14:00", "16:00", "work", "px"), x
+    x = P("spor her pzt,çar,cum saat 7.30 #spor")
+    assert (x["title"], x["repeat"], x["due"], x["time"], x["category"]) == \
+        ("spor", "w:0,2,4", "2026-11-18", "07:30", "sport"), x
+    assert P("sınav 25 kasım #ders")["due"] == "2026-11-25"
+    assert P("ödev 3 gün sonra !düşük")["due"] == "2026-11-21" and P("ödev 3 gün sonra !düşük")["priority"] == "low"
+    assert P("toplantı haftaya")["due"] == "2026-11-23" and P("toplantı gelecek cuma")["due"] == "2026-11-20"
+    assert P("kitap oku bu akşam")["due"] == "2026-11-18" and P("kitap oku bu akşam")["time"] == "20:00"
+    assert P("alışveriş öbür gün")["due"] == "2026-11-20"
+    assert P("ders çalış hafta içi")["repeat"] == "weekdays"
+    assert P("20 sayfa oku")["title"] == "20 sayfa oku" and quick.parse("20 sayfa oku", td)[0] == "tasks"
+    assert P("wash car")["title"] == "wash car" and P("wash car")["due"] is None
+    for s in ("harcadım 120 kahve aliyle", "120₺ kahve aliyle", "120 tl kahve aliyle", "120 kahve aliyle harcadım"):
+        c_, e_ = quick.parse(s, td)
+        assert c_ == "transactions" and e_["amount"] == 120.0 and e_["category"] == "Kahve" and e_["note"] == "aliyle", (s, e_)
     assert quick.next_due("weekdays", date(2026, 11, 20), td) == date(2026, 11, 23)
     assert quick.next_due("monthly", date(2026, 10, 31), td) == date(2026, 11, 30)
     assert quick.next_due("daily", date(2026, 11, 1), td) == date(2026, 11, 19)

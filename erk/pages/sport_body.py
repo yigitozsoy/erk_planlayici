@@ -11,7 +11,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton
 
 from .. import fitness
-from ..body3d import body_view
+from ..body3d import body_view, available_models
 from ..components import Card, Row, ChipBar, HBars, FlowLayout, clear_layout, sub_label
 from ..config import prefs, day_today
 from ..forms import edit_item
@@ -54,6 +54,22 @@ class HeroCard(Card):
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             b.clicked.connect(lambda _=False, d=deg: self.model.turn_to(d))
             turn.addWidget(b)
+        self.model_btns = {}
+        models = available_models()
+        if len(models) > 1:
+            turn.addSpacing(10)
+            cur_m = prefs.get("body_model", "athletic")
+            for mk in models:
+                b = QPushButton(t("body_model_" + mk))
+                b.setObjectName("Chip")
+                b.setCheckable(True)
+                b.setChecked(mk == cur_m)
+                b.setStyleSheet("min-width: 0px; padding: 3px 12px;")
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                b.clicked.connect(lambda _=False, k=mk: self._set_model(k))
+                turn.addWidget(b)
+                self.model_btns[mk] = b
         turn.addStretch(1)
         left.addLayout(turn)
         hint = sub_label(t("hero_drag"))
@@ -145,8 +161,23 @@ class HeroCard(Card):
         bars.set_data([(mus(m), load[m]) for m in top], "")
         self.list.addWidget(bars)
 
+    def _set_model(self, key):
+        prefs.set("body_model", key)
+        self._sync_model()
+        page = self.win.pages.get("sport")
+        if page is not None and hasattr(page, "c_top_dev") and hasattr(page.c_top_dev.model, "sync_model"):
+            page.c_top_dev.model.sync_model()
+
+    def _sync_model(self):
+        cur = prefs.get("body_model", "athletic")
+        if hasattr(self.model, "sync_model"):
+            self.model.sync_model()
+        for k, b in self.model_btns.items():
+            b.setChecked(k == cur)
+
     # ---------------------------------------------------------------- içerik
     def refresh(self):
+        self._sync_model()
         clear_layout(self.list)
         self.legend.setVisible(self.mode == "dev")
         getattr(self, "_fill_" + self.mode)()

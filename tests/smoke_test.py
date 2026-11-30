@@ -2,6 +2,7 @@
 
 python tests/smoke_test.py                 # test
 python tests/smoke_test.py --shots DIR     # ayrıca her sayfanın PNG'sini DIR'e kaydet (açık + koyu tema)
+python tests/smoke_test.py --mac          # macOS pencere stiliyle (prefs ui_style)
 Adımlar tests/steps/ altında konu konu; ortak kurulum tests/smoke_base.py.
 """
 import os
@@ -37,6 +38,7 @@ def main():
     prefs.set("name", "Test")
     prefs.set("day_end_hour", 0)   # örnek veri takvim gününe göre; gece 00-04 arası da aynı sonuç
     prefs.set("last_plan", date.today().isoformat())   # plan ekranı kendi adımında test edilir
+    prefs.set("ui_style", "mac" if "--mac" in sys.argv else "erk")
     from erk.i18n import apply_locale
     apply_locale()
     from erk.theme import theme

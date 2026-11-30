@@ -366,7 +366,8 @@ class PlanPage(Page):
         self.y_tasks.set(f"{done_y}/{total}" if total else str(done_y),
                          t("plan_y_tasks_note", n=left_y) if left_y else (t("plan_y_all_done") if total else ""),
                          "good" if total and not left_y else None)
-        habits = s.all("habits")
+        from .. import habits_core as _hc
+        habits = _hc.active(s)
         from .. import habits_core as hc
         hd = sum(1 for h in habits if (hc.state(h, yd, s) or 0) >= 1)
         self.y_habits.set(f"{hd}/{len(habits)}" if habits else "—", "",

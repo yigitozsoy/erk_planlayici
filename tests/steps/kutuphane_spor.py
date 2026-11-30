@@ -473,7 +473,7 @@ def _body_tabs(ctx):
     sp = win.pages["sport"]
     win.show_page("sport")
     _pump(app)
-    assert t("nav_sport") in ("Beden", "Body") and t("cat_sport") in ("Spor", "Sport")
+    assert t("nav_sport") in ("Beden", "Body") and t("cat_sport") in ("Antrenman", "Workout")
     assert list(sp.tabs.btns)[0] == "home"
     sp.tabs.btns["home"].click()
     _pump(app)

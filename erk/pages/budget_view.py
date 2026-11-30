@@ -2,10 +2,11 @@
 import calendar
 
 from PyQt6.QtGui import QCursor
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu, QInputDialog
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QMenu, QInputDialog
 
 from .. import budget
-from ..components import Card, Row
+from ..components import Card, Row, SegmentRing, SERIES, sub_label
 from ..components.charts import ProgressBar
 from ..config import day_today
 from ..forms import edit_item, bind_row
@@ -32,6 +33,54 @@ class BudgetCard(Card):
         super().__init__(t("budget_title"), add_tip=t("budget_add"))
         self.win = win
         self.add_clicked.connect(self._add_menu)
+        # üstte para halkası: ayın harcaması, grup renkleriyle dolar (tavan yoksa gelire göre); yanında renk açıklaması
+        self.top = QWidget()
+        tl = QHBoxLayout(self.top)
+        tl.setContentsMargins(0, 4, 0, 8)
+        tl.setSpacing(14)
+        self.ring = SegmentRing(132, 11, pad=6)
+        self.ring.text_div = 8.2
+        tl.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.legend = QVBoxLayout()
+        self.legend.setSpacing(3)
+        tl.addLayout(self.legend, 1)
+        self.layout().insertWidget(1, self.top)
+
+    def _fill_ring(self, s, td, rows):
+        cap = sum((c or x) for _g, x, c, _r, _p in rows) if any(c for _g, _x, c, _r, _p in rows) else 0   # tavansız grup: harcaması
+        spent = sum(x for _g, x, _c, _r, _p in rows)
+        inc = 0.0
+        if cap:
+            den = cap
+        else:
+            inc, _e = s.month_totals(td.year, td.month)
+            den = inc or spent or 1
+        order = [g for g, _c in budget.GROUPS]
+        col = {g: SERIES[i % len(SERIES)] for i, g in enumerate(order)}
+        parts = [(x / den, col[g]) for g, x, _c, _r, _p in rows if x]
+        self.ring.set(parts, fmt_money(spent), t("dial_of", g=fmt_money(den)) if (cap or inc) else t("this_month"))
+        self.ring.setToolTip(t("dial_money_tip_fin"))
+        while self.legend.count():
+            it = self.legend.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        for g, x, _c, _r, _p in sorted(rows, key=lambda r: -r[1]):
+            if not x:
+                continue
+            ln = QWidget()
+            hl = QHBoxLayout(ln)
+            hl.setContentsMargins(0, 0, 0, 0)
+            hl.setSpacing(6)
+            dot = QLabel()
+            dot.setFixedSize(9, 9)
+            dot.setStyleSheet(f"background: {col[g]}; border-radius: 4px;")
+            hl.addWidget(dot)
+            hl.addWidget(sub_label(group_name(g)), 1)
+            hl.addWidget(sub_label(fmt_money(x)))
+            self.legend.addWidget(ln)
+        if not any(x for _g, x, *_ in rows):
+            self.legend.addWidget(sub_label(t("budget_empty")))
+        self.legend.addStretch(1)
 
     def _add_menu(self):
         m = QMenu(self)
@@ -56,6 +105,7 @@ class BudgetCard(Card):
         td = day_today()
         self.clear()
         rows = budget.status(s, td)
+        self._fill_ring(s, td, rows)
         days = calendar.monthrange(td.year, td.month)[1]
         left_days = days - td.day + 1
         tot_s = sum(x[1] for x in rows)

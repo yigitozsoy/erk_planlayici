@@ -5,9 +5,10 @@ from .charts import (ProgressBar, BarChart, HBars, WeekStrip, Ring, ChipBar)
 from .month_calendar import (MonthCalendar)
 from .daygrid import (DayGrid)
 from .flow import (FlowLayout)
+from .dials import (SegmentRing, WeekCycle, MACRO_COLORS, SERIES)
 
 __all__ = [
     "DRAG_MIME", "Page", "ResponsiveRow", "ElideLabel", "Card", "button", "sub_label", "clear_layout", "Row",
     "StatTile", "tiles_row", "TileGrid", "ProgressBar", "BarChart", "HBars", "WeekStrip", "Ring", "ChipBar",
-    "MonthCalendar", "DayGrid", "FlowLayout"
+    "MonthCalendar", "DayGrid", "FlowLayout", "SegmentRing", "WeekCycle", "MACRO_COLORS", "SERIES"
 ]

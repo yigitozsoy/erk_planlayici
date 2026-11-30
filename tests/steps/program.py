@@ -36,11 +36,22 @@ def _v2(ctx):
     imp = [b for b in page.findChildren(Block) if b.objectName() == "BlockImportant"]
     assert imp, "önemli kutu yok"
     texts = lambda: [lb.text() for lb in page.findChildren(QLabel)]  # noqa: E731
-    assert "Z-10" in texts()
+    tips = lambda: " ".join(b.toolTip() for b in page.findChildren(Block))  # noqa: E731
+    assert "Z-10" in tips() and "Z-10" not in texts()      # kutu sade: yer yalnızca ipucunda
+    # derslik kodu "(D212) Ders" → saat satırına, başlık sade; kayıttaki kind (flow) rengi ezer
+    store.add("routine", {"title": "(D212) Kodlu Ders", "category": "education", "days": [td.weekday()],
+                          "start": "10:00", "end": "11:00"})
+    store.add("routine", {"title": "Akış çalışması", "category": "education", "kind": "flow",
+                          "days": [td.weekday()], "start": "12:00", "end": "13:00"})
+    page.refresh()
+    assert "Kodlu Ders" in texts() and any(x.endswith("D212") for x in texts())
+    kinds = {" ".join(lb.text() for lb in b.findChildren(QLabel)): b.property("kind") for b in page.findChildren(Block)}
+    assert any("Akış çalışması" in k and v == "flow" for k, v in kinds.items())
+    assert any("Kodlu Ders" in k and v == "lesson" for k, v in kinds.items())
     # konum kapatılınca formda yer alanı yok, programda konum yazmaz
     prefs.set("show_place", False)
     page.refresh()
-    assert "Z-10" not in texts()
+    assert "Z-10" not in tips()
     d = FormDialog(win, store, "routine", store.get("routine", r["id"]))
     assert "place" not in d.fields
     d._save()
@@ -83,6 +94,68 @@ def _v2(ctx):
     d = FormDialog(win, store, "habits", store.get("habits", h["id"]))
     assert "weekdays" in d.fields and d.fields["weekdays"][1].value() == [td.weekday()]
     d.deleteLater()
+
+
+def _today_dials(ctx):
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    from erk import habits_core as hc
+    from erk.config import day_today
+    from erk.components import Row
+    td = day_today()
+    # ileride başlayacak alışkanlık (NoFap 1 Ocak) o güne kadar hiçbir listede yok
+    later = store.add("habits", {"name": "GELECEK_BIRAKMA", "kind": "quit", "start": (td + timedelta(days=30)).isoformat()})
+    assert hc.upcoming(later, td) and later not in hc.active(store, td)
+    assert not hc.upcoming(later, td + timedelta(days=30))
+    pg = win.pages["today"]
+    win.show_page("today")
+    _pump(app)
+    pg.refresh()
+    names = [r.title for r in pg.c_habits.findChildren(Row)] if hasattr(Row, "title") else \
+        [" ".join(lb.text() for lb in r.findChildren(QLabel)) for r in pg.c_habits.findChildren(Row)]
+    assert not any("GELECEK_BIRAKMA" in n for n in names)
+    hp = win.pages["habits"]
+    win.show_page("habits")
+    _pump(app)
+    hp.refresh()
+    assert not any("GELECEK_BIRAKMA" in lb.text() for lb in hp.findChildren(QLabel))
+    win.show_page("today")
+    _pump(app)
+    # beslenme halkası: makro kalorileri parça, kaloriyle dolar
+    store.add("meals", {"date": td.isoformat(), "name": "test öğün", "kcal": 600, "protein": 50, "carbs": 60, "fat": 15})
+    pg.refresh()
+    assert pg.d_food.text and len(pg.d_food.parts) == 3 and sum(f for f, _c in pg.d_food.parts) > 0
+    # antrenman döngüsü: bugüne tıkla → spor alışkanlığı işaretlenir, bir daha → yarım
+    h = pg._sport_habit
+    if h is None:
+        h = store.add("habits", {"name": "Antrenman testi", "category": "sport", "goal": 3})
+        pg.refresh()
+        h = pg._sport_habit
+    assert h is not None and len(pg.d_sport.values) == 7
+    before = hc.state(store.get("habits", h["id"]), td, store) or 0
+    pg.d_sport.day_clicked.emit(td.weekday())
+    _pump(app)
+    after = hc.state(store.get("habits", h["id"]), td, store) or 0
+    assert after != before
+    pg.refresh()
+    assert pg.d_sport.values[td.weekday()] == (1.0 if td in store.sport_days(td, td) else after)
+    # gelecekteki güne tıklama bir şey yapmaz
+    if td.weekday() < 6:
+        st = dict(store.get("habits", h["id"]))
+        pg.d_sport.day_clicked.emit(td.weekday() + 1)
+        assert store.get("habits", h["id"]).get("days") == st.get("days")
+    store.delete("habits", later["id"])
+    # para halkası Bugün'de yok, Ekonomi > Bütçe kartında
+    assert not hasattr(pg, "d_money")
+    fp = win.pages["finance"]
+    win.show_page("finance")
+    _pump(app)
+    fp.refresh()
+    assert fp.c_budget.ring.text
+    win.show_page("today")
+
+
+step("Bugün halkaları: beslenme (makro parçaları), antrenman döngüsü (tıkla = işaretle); para Ekonomi'de; ileri tarihli alışkanlık gizli")(
+    _today_dials)
 
 
 @step("alışkanlık kuralları: bırakma, yarım, haftalık en az / ideal, üst üste boş gün, ders çalışmadan otomatik")
@@ -428,7 +501,7 @@ def _reminders(ctx):
     assert rm.due(at(14, 55)) == []
     prefs.set("reminders_on", True)
     # sesler: dosya üretilir, offscreen'de çalınmaz
-    for name in ("chime", "soft", "alarm"):
+    for name in sounds.SYNTH:
         p = sounds.ensure(name, 0.5)
         with wave.open(p) as w:
             assert w.getframerate() == sounds.RATE and w.getnframes() > 10000

@@ -21,18 +21,32 @@ ACCENTS = {
 # Anlam renkleri (gelir/gider, hedefin altı/üstü). Mor/eflatun yok.
 GOOD = "#2ba640"
 BAD = "#ff4e45"
-# haftalık programda kutu türleri (mor yok): spor, ders, toplantı / etkinlik, yapılacak
-BLOCK_KINDS = {"sport": "#4f9d74", "lesson": "#5b8fd9", "meeting": "#d1a04a", "task": "#45a5a5"}
+# haftalık programda kutu türleri (mor yok): antrenman yeşil, ders mavi, etkinlik turuncu, flow beyaz (ders çalışma,
+# proje: kendini geliştirme), yapılacak gri. flow açık temada beyaz görünmez → koyu mürekkep (block_color).
+BLOCK_KINDS = {"sport": "#4f9d74", "lesson": "#4f86e0", "meeting": "#e8873a", "flow": "#ececec", "task": "#9aa0a6"}
+
+
+def block_color(kind, dark=None):
+    dark = is_dark() if dark is None else dark
+    if kind == "flow" and not dark:
+        return "#3c3c3c"
+    return BLOCK_KINDS.get(kind, "#9aa0a6")
 
 
 def _block_kinds_qss(dark):
     out = []
-    for k, hx in BLOCK_KINDS.items():
+    for k in BLOCK_KINDS:
+        hx = block_color(k, dark)
         r, g, b = int(hx[1:3], 16), int(hx[3:5], 16), int(hx[5:7], 16)
-        a = "0.13" if dark else "0.10"
-        out.append(f'#Block[kind="{k}"] {{ background: rgba({r},{g},{b},{a}); border: 1px solid rgba({r},{g},{b},0.45);'
+        if k == "task":      # yapılacak: dolgu yok, kesikli çerçeve (flow'un açık grisiyle karışmasın)
+            out.append(f'#Block[kind="task"] {{ background: transparent; border: 1px dashed rgba({r},{g},{b},0.45);'
+                       f' border-radius: 8px; }}')
+            out.append(f'#Block[kind="task"]:hover {{ background: rgba({r},{g},{b},0.10); }}')
+            continue
+        a = ("0.16" if k == "flow" else "0.14") if dark else ("0.06" if k == "flow" else "0.10")
+        out.append(f'#Block[kind="{k}"] {{ background: rgba({r},{g},{b},{a}); border: 1px solid rgba({r},{g},{b},0.30);'
                    f' border-left: 3px solid {hx}; border-radius: 8px; }}')
-        out.append(f'#Block[kind="{k}"]:hover {{ background: rgba({r},{g},{b},0.22); }}')
+        out.append(f'#Block[kind="{k}"]:hover {{ background: rgba({r},{g},{b},0.24); }}')
     return chr(10).join(out)
 WARN = "#f2a33a"
 INFO = "#3ea6ff"
@@ -147,9 +161,68 @@ def variant_label(v):
     return name[0] if prefs.get("language", "tr") == "tr" else name[1]
 
 
+# Görünüm (prefs ui_style): "erk" = YouTube tarzı (varsayılan), "mac" = macOS tarzı (gruplanmış listeler, trafik
+# ışıkları, daha sıkı tipografi). mac kipinde renk çeşidi yalnızca koyu / açık aileyi seçer, renkler MAC'ten gelir.
+STYLES = ("erk", "mac")
+# Kartlar sayfayla aynı renkte, yalnızca ince çizgiyle ayrılır (kâğıt gibi); açık tema hafif sıcak kirli beyaz.
+MAC = {
+    "dark": {
+        "bg": "#1e1e1e", "bg2": "#252526", "surface": "#2e2e30", "surface_hover": "#3a3a3c", "card": "#1e1e1e",
+        "card_hover": "#242425", "text": "#f2f2f2", "text2": "#a1a1a6", "text3": "#6e6e73",
+        "divider": "rgba(255,255,255,0.10)", "hover": "rgba(255,255,255,0.06)", "pressed": "rgba(255,255,255,0.12)",
+        "selected": "rgba(255,255,255,0.10)", "chip_active_bg": "#f2f2f2", "chip_active_fg": "#1e1e1e",
+        "input_bg": "#252527", "input_border": "#3d3d40", "button_bg": "#f2f2f2", "button_fg": "#1e1e1e",
+        "scroll": "rgba(255,255,255,0.18)", "track": "#333335", "nav_sel": "#38383a"},
+    "light": {
+        "bg": "#fbfbfa", "bg2": "#f3f3f1", "surface": "#ececea", "surface_hover": "#e2e2df", "card": "#fbfbfa",
+        "card_hover": "#f5f5f3", "text": "#1d1d1f", "text2": "#6e6e73", "text3": "#a1a1a6",
+        "divider": "rgba(0,0,0,0.09)", "hover": "rgba(0,0,0,0.04)", "pressed": "rgba(0,0,0,0.08)",
+        "selected": "rgba(0,0,0,0.06)", "chip_active_bg": "#1d1d1f", "chip_active_fg": "#ffffff",
+        "input_bg": "#ffffff", "input_border": "#d9d9d6", "button_bg": "#1d1d1f", "button_fg": "#ffffff",
+        "scroll": "rgba(0,0,0,0.20)", "track": "#e8e8e5", "nav_sel": "#e3e3e0"},
+}
+
+
+def mac_accent():
+    """mac kipinin TEK canlı rengi (seçili menü satırı, ana düğme odağı): Seçenekler'deki vurgu; gri ise yok (None)."""
+    v = str(prefs.get("accent", "gray") or "gray")
+    return None if v == "gray" else accent()
+
+
+# Yazı tipi: iki stilde de Windows'un kendi Segoe UI Variable'ı (ClearType ile en net çizilen). Inter denendi,
+# Windows'ta bulanık / yayvan durdu, kullanıcı beğenmedi (kaldırıldı). Büyük başlıklar Display kesimiyle.
+DISPLAY_FONT = '"Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", sans-serif'
+
+
+def font_stack() -> str:
+    return '"Segoe UI Variable Text", "Segoe UI", "Roboto", sans-serif'
+
+
+def _apply_app_font(app):
+    """Uygulama yazı tipi; mac kipinde rakamlar sütun hizalı (tnum: saat, kilo, para alt alta)."""
+    from PyQt6.QtGui import QFont
+    f = QFont("Segoe UI Variable Text")
+    f.setPointSizeF(9.5)
+    if is_mac():
+        f.setFeature(QFont.Tag("tnum"), 1)
+    app.setFont(f)
+
+
+def ui_style() -> str:
+    v = prefs.get("ui_style", "erk")
+    return v if v in STYLES else "erk"
+
+
+def is_mac() -> bool:
+    return ui_style() == "mac"
+
+
 def pal() -> dict:
     v = VARIANTS[current_variant()]
     d = dict(PALETTES[v[2]])
+    if is_mac():
+        d.update(MAC[v[2]])
+        return d
     d.update(v[3])
     return d
 
@@ -215,7 +288,7 @@ def stylesheet() -> str:
     dark = current_name() == "dark"
     return f"""
 * {{
-    font-family: "Segoe UI Variable Text", "Segoe UI", "Roboto", sans-serif;
+    font-family: {font_stack()};
     font-size: 13px;
     outline: none;
 }}
@@ -477,7 +550,82 @@ QDialog QPushButton {{
 }}
 QDialog QPushButton:hover {{ background: {c['surface_hover']}; }}
 QDialog QPushButton#Chip {{ min-width: 0px; padding: 6px 10px; }}
-""" + _block_kinds_qss(dark)
+""" + _block_kinds_qss(dark) + (_mac_qss(c, dark) if is_mac() else "")
+
+
+def _mac_qss(c, dark):
+    """macOS görünümü: erk stilinin üstüne yazılır (aynı seçiciler sonra geldiği için kazanır).
+    Yazı dizisi 11 / 12 / 13 / 15 / 22 px, kalınlık en fazla 600; tek canlı renk mac_accent()."""
+    acc = mac_accent()
+    sel_bg, sel_fg = (acc, "#ffffff") if acc else (c['nav_sel'], c['text'])
+    return f"""
+#TitleBar {{ background: {c['bg2']}; border-bottom: 1px solid {c['divider']}; }}
+#Wordmark {{ font-size: 15px; font-weight: 600; letter-spacing: -0.2px; }}
+QToolButton#IconBtn, QPushButton#IconBtn {{ border-radius: 6px; }}
+
+#Nav {{ background: {c['bg2']}; border-right: 1px solid {c['divider']}; }}
+QPushButton#NavItem {{ border-radius: 6px; padding: 0px 8px; height: 28px; font-size: 13px; }}
+QPushButton#NavItem:hover {{ background: {c['hover']}; }}
+QPushButton#NavItem:checked {{ background: {sel_bg}; color: {sel_fg}; font-weight: 500; }}
+QPushButton#NavItem:checked:hover {{ background: {sel_bg}; }}
+#NavFoot {{ color: {c['text3']}; font-size: 11px; }}
+
+#PageTitle {{ font-family: {DISPLAY_FONT}; font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }}
+#PageSub {{ font-size: 12px; color: {c['text2']}; }}
+#Greeting {{ font-family: {DISPLAY_FONT}; font-size: 24px; font-weight: 600; letter-spacing: -0.3px; }}
+#Intention {{ font-size: 15px; font-weight: 600; }}
+#SubTitle {{ font-size: 13px; font-weight: 600; }}
+#ClockBig {{ font-family: {DISPLAY_FONT}; font-size: 40px; font-weight: 600; letter-spacing: -0.5px; }}
+
+#Card {{ background: {c['card']}; border: 1px solid {c['divider']}; border-radius: 10px; }}
+#Card[drop="true"] {{ border: 1px dashed {c['text2']}; }}
+#CardToday {{ border-radius: 10px; }}
+#Reminder, #ReminderImportant, #CardDrop {{ border-radius: 10px; }}
+#CardTitle {{ font-size: 13px; font-weight: 600; letter-spacing: -0.1px; color: {c['text']}; }}
+#CardSub {{ font-size: 11px; color: {c['text3']}; }}
+#RemindTitle, #RemindTitleBad {{ font-size: 13px; font-weight: 600; }}
+#RemindWhen {{ font-size: 11px; font-weight: 500; }}
+#Row {{ border-radius: 6px; }}
+#RowTitle, #RowTitleDone {{ font-size: 13px; }}
+#RowSub {{ font-size: 11px; color: {c['text2']}; }}
+#RowValue {{ font-weight: 500; color: {c['text']}; }}
+#StatValue {{ font-family: {DISPLAY_FONT}; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; }}
+#StatLabel {{ font-size: 11px; }}
+#Block, #BlockImportant {{ border-radius: 6px; }}
+#BlockTitleImportant, #BlockTimeImportant {{ font-weight: 600; }}
+#TimeLbl {{ font-weight: 500; }}
+#Badge, #BadgeBad, #BadgeWarn, #BadgeGood {{ border-radius: 5px; font-weight: 500; }}
+#FieldLabel {{ font-size: 12px; font-weight: 500; }}
+#WishPrice {{ font-weight: 600; }}
+QLineEdit#NoteTitleEdit {{ font-size: 20px; font-weight: 600; }}
+
+QPushButton#Chip, QPushButton#PickChip {{ border-radius: 6px; padding: 4px 10px; font-weight: 400; }}
+QPushButton#PickChip:checked {{ font-weight: 500; }}
+QPushButton#Pill {{ border-radius: 6px; height: 28px; padding: 0px 12px; font-weight: 400; }}
+QPushButton#SmallPill {{ border-radius: 6px; height: 24px; padding: 0px 10px; font-weight: 400; }}
+QPushButton#Primary {{ background: {acc or c['button_bg']}; color: {'#ffffff' if acc else c['button_fg']};
+    border-radius: 6px; height: 28px; padding: 0px 14px; font-size: 13px; font-weight: 500; }}
+QPushButton#Primary:hover {{ background: {acc or ('#d0d0d0' if dark else '#3a3a3c')}; }}
+QPushButton#Flat, QPushButton#Danger {{ border-radius: 6px; height: 28px; }}
+QDialog QPushButton {{ border-radius: 6px; padding: 5px 14px; font-weight: 400; }}
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QDateEdit, QTimeEdit, QPlainTextEdit, QPushButton#PickField {{
+    border-radius: 6px; }}
+QLineEdit#Search {{ border-radius: 7px; padding: 5px 10px; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPushButton#PickField:focus {{
+    border: 1px solid {acc or c['text3']}; }}
+
+QMenu {{ border-radius: 8px; padding: 5px; }}
+QMenu::item {{ padding: 5px 28px 5px 10px; border-radius: 4px; }}
+QMenu::item:selected {{ background: {acc or c['surface']}; color: {'#ffffff' if acc else c['text']}; }}
+#PickPopup {{ background: {c['input_bg']}; border-radius: 10px; }}
+QScrollBar:vertical {{ width: 8px; }}
+QScrollBar::handle:vertical {{ border-radius: 3px; }}
+QSlider::sub-page:horizontal {{ background: {acc or c['text2']}; }}
+QSlider::handle:horizontal {{ background: #ffffff; border: 1px solid {c['input_border']}; width: 16px; height: 16px;
+    margin: -6px 0; border-radius: 8px; }}
+#Toast {{ border-radius: 10px; }}
+"""
 
 
 class ThemeManager(QObject):
@@ -496,6 +644,7 @@ class ThemeManager(QObject):
             prefs.set(VARIANTS[name][2] + "_variant", name)
         app = QApplication.instance()
         if app:
+            _apply_app_font(app)
             app.setStyleSheet(stylesheet())
         alive = []
         for ref, fn in self._bindings:

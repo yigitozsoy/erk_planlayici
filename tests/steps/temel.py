@@ -184,7 +184,7 @@ def _num(ctx):
 @step("biçimler: para, tarih")
 def _fmt(ctx):
     from erk.i18n import fmt_money, fmt_day, due_badge
-    assert fmt_money(1250.5) == "1.250,50 ₺", fmt_money(1250.5)
+    assert fmt_money(1250.5) == "1.251 ₺" and fmt_money(1250.4) == "1.250 ₺", fmt_money(1250.5)   # kuruşsuz
     assert fmt_money(1000) == "1.000 ₺", fmt_money(1000)
     assert fmt_money(-20, sign=True) == "−20 ₺"
     assert fmt_day(date.today()) == "Bugün"

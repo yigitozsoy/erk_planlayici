@@ -28,7 +28,7 @@ import sys
 from datetime import date, timedelta
 
 DATE_KEYS = {"date", "due", "start", "until", "from", "started", "finished", "done_date", "bought_at"}
-LIST_KEYS = {"days", "aliases", "links", "people", "half", "slips", "genres"}
+LIST_KEYS = {"days", "aliases", "links", "people", "half", "slips", "genres", "skip"}
 HIDE = {"created"}
 
 
@@ -59,7 +59,7 @@ def parse_day(s, today=None):
 
 
 def parse_value(key, v):
-    if key in DATE_KEYS:
+    if key in DATE_KEYS and not re.fullmatch(r"\d{1,2}:\d{2}", v.strip()):   # routine.start = saat
         return None if v.lower() in ("", "null", "none") else parse_day(v).isoformat()
     lv = v.strip().lower()
     if lv in ("true", "evet"):

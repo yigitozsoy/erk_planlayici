@@ -56,17 +56,35 @@ class Nav(QWidget):
         v.addWidget(self.foot)
         self.group = None
         self.btns = {}
+        self._mac = None
         self.rebuild()
+        theme.changed.connect(self._style_changed)
+
+    def _style_changed(self, _=None):
+        from .theme import is_mac
+        if is_mac() != self._mac:   # mac kipinde satırlar daha alçak, ayırıcı çizgi yerine boşluk
+            cur = next((k for k, b in self.btns.items() if b.isChecked()), None)
+            self.rebuild()
+            if cur:
+                self.set_current(cur)
 
     def rebuild(self):
         from . import navmenu
         from .components import clear_layout
+        from .theme import is_mac
+        self._mac = mac = is_mac()
+        self.setFixedWidth(210 if mac else 232)
+        self.layout().setContentsMargins(*((10, 10, 10, 12) if mac else (12, 8, 12, 12)))
+        self.items.setSpacing(1 if mac else 2)
         clear_layout(self.items)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.btns = {}
         for key in navmenu.visible():
             if key == "-":
+                if mac:
+                    self.items.addSpacing(14)
+                    continue
                 self.items.addSpacing(6)
                 d = QWidget()
                 d.setObjectName("Divider")
@@ -75,13 +93,13 @@ class Nav(QWidget):
                 self.items.addWidget(d)
                 self.items.addSpacing(6)
                 continue
-            b = QPushButton("   " + navmenu.label(key).replace("&", "&&"))
+            b = QPushButton(("  " if mac else "   ") + navmenu.label(key).replace("&", "&&"))
             b.setObjectName("NavItem")
             b.setCheckable(True)
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.setFixedHeight(40)
-            theme.icon(b, navmenu.icon(key), "text", 22)
+            b.setFixedHeight(30 if mac else 40)
+            theme.icon(b, navmenu.icon(key), "text2" if mac else "text", 17 if mac else 22)
             b.clicked.connect(lambda _=False, k=key: self.on_select(k))
             self.group.addButton(b)
             self.items.addWidget(b)
@@ -150,19 +168,27 @@ class MainWindow(QMainWindow):
         tb.prefs_clicked.connect(self.show_prefs)
         tb.menu_clicked.connect(lambda: self.set_nav(not self.nav.isVisible()))
         tb.theme_clicked.connect(self.toggle_theme)
+        tb.search_clicked.connect(self.open_palette)
         tb.quick_add.connect(self.quick_add_menu)
         tb.desk_clicked.connect(lambda: self.set_desk(not (self.desk is not None and self.desk.isVisible())))
         self.desk = None
+        self._quitting = False
+        from .tray import TrayIcon
+        self.tray = TrayIcon(self)
+        if prefs.get("tray_on", True):
+            self.tray.set_visible(True)
 
         self._ensure_pages()
         for i in range(9):   # Ctrl+1..9: menüdeki sıraya göre
             sc = QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self)
             sc.activated.connect(lambda i=i: self._nth_page(i))
-        for seq, fn in (("Ctrl+N", self.quick_command), ("Ctrl+,", self.show_prefs), ("F11", self.toggle_fullscreen),
-                        ("Ctrl+B", lambda: self.set_nav(not self.nav.isVisible())),
+        for seq, fn in (("Ctrl+K", self.open_palette), ("Ctrl+N", self.quick_command), ("Ctrl+,", self.show_prefs),
+                        ("F11", self.toggle_fullscreen), ("Ctrl+B", lambda: self.set_nav(not self.nav.isVisible())),
                         ("F5", self.refresh_all)):
             sc = QShortcut(QKeySequence(seq), self)
             sc.activated.connect(fn)
+        from .console import install as install_console
+        install_console(self)                    # Shift+" geliştirici modu, " konsol (console.py)
 
         self.set_nav(bool(prefs.get("nav_visible", True)), save=False)
         self._restore_geometry()
@@ -282,6 +308,11 @@ class MainWindow(QMainWindow):
             self.toast(t("clock_saved", m=fmt_num(rec.get("minutes"), 0),
                          x=t("clock_" + (rec.get("kind") or "study"))))
 
+    def open_palette(self):
+        """Ctrl+K: global arama ve komut paleti."""
+        from .palette import open_palette
+        open_palette(self)
+
     def quick_command(self):
         """Ctrl+N: tek satırlık komut (quick_ui); menü titlebar'daki + düğmesinde."""
         from .quick_ui import open_quick
@@ -327,8 +358,25 @@ class MainWindow(QMainWindow):
 
     def _desk_closed(self):
         self.titlebar.set_desk(False)
-        if not self.isVisible():   # ana pencere de kapalıysa uygulama kapansın
+        if not self.isVisible() and not self.tray_active():   # ana pencere ve tepsi de kapalıysa uygulama kapansın
             QApplication.quit()
+
+    def tray_active(self):
+        return self.tray.is_active()
+
+    def set_tray(self, on):
+        prefs.set("tray_on", bool(on))
+        self.tray.set_visible(bool(on))
+
+    def quit_app(self):
+        """Sistem tepsisinden kesin çıkış."""
+        self._quitting = True
+        self.save_state()
+        self.tray.hide()
+        if self.desk is not None:
+            self.desk.close()
+        self.close()
+        QTimer.singleShot(0, QApplication.quit)
 
     def new_note(self):
         self.show_page("notes")
@@ -371,6 +419,8 @@ class MainWindow(QMainWindow):
         super().resizeEvent(e)
         if self.toast_w.isVisible():
             self.toast_w.reposition()
+        if getattr(self, "console", None) is not None:
+            self.console.reposition()
         # dar pencerede menü kendiliğinden gizlensin (kullanıcı tercihi bozulmadan)
         if prefs.get("nav_visible", True):
             self.nav.setVisible(self.width() >= 900)
@@ -410,8 +460,12 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         self.save_state()
         e.accept()
-        # widget masaüstündeyse uygulama arka planda yaşamaya devam eder (widget'tan tekrar açılır)
-        if not (self.desk is not None and self.desk.isVisible()):
+        if self._quitting:
+            self.tray.hide()
+            QTimer.singleShot(0, QApplication.quit)
+            return
+        # sistem tepsisi ya da masaüstü widget'ı açıksa uygulama arka planda yaşamaya devam eder
+        if not self.tray_active() and not (self.desk is not None and self.desk.isVisible()):
             QTimer.singleShot(0, QApplication.quit)
 
     def showEvent(self, e):

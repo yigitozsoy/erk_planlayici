@@ -83,14 +83,16 @@ def main():
 
     from .theme import theme
     theme.apply()
+    from . import tamga_sync
+    tamga_sync.install(prefs, theme)
     from .store import Store
     from .window import MainWindow
     store = Store()
     win = MainWindow(store)
-    only_widget = "--widget" in sys.argv and prefs.get("desk_widget", False)
+    only_bg = "--widget" in sys.argv and (prefs.get("desk_widget", False) or win.tray_active())
     if prefs.get("desk_widget", False):
         win.set_desk(True)
-    if not only_widget:
+    if not only_bg:
         win.show()
     if prefs.get("autostart", False):   # eski kayıtlı komutu güncel tut
         from .dialogs import set_autostart
@@ -117,6 +119,7 @@ def main():
         s.readyRead.connect(read)
         s.disconnected.connect(s.deleteLater)
     server.newConnection.connect(on_conn)
+    app.aboutToQuit.connect(win.tray.hide)
     app.aboutToQuit.connect(store.flush)
     app._erk = (store, win, server)
     return app.exec()

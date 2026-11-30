@@ -239,6 +239,19 @@ def from_template(store, tpl, td):
     return store.add("habits", data)
 
 
+def upcoming(h, td):
+    """Başlangıcı ileride olan alışkanlık (ör. 1 Ocak'ta başlayacak NoFap): o güne kadar hiçbir listede görünmez."""
+    st = parse_date(h.get("start"))
+    return st is not None and st > td
+
+
+def active(store, td=None):
+    """Şu an takip edilen alışkanlıklar (upcoming olanlar hariç). Listeler store.all("habits") yerine bunu kullanır."""
+    from .config import day_today
+    td = td or day_today()
+    return [h for h in store.all("habits") if not upcoming(h, td)]
+
+
 def is_sport(h):
     """Haftalık programa yalnızca spor alışkanlıkları girer (kategori spor ya da antrenmandan otomatik)."""
     return h.get("category") == "sport" or h.get("source") == "workout"

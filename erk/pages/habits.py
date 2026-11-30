@@ -96,7 +96,8 @@ class HabitsPage(Page):
 
     def refresh(self):
         s, win, td = self.store, self.win, day_today()
-        habits = sorted(s.all("habits"), key=lambda h: (h.get("created") or "", h.get("name") or ""))
+        habits = sorted(hc.active(s, td), key=lambda h: (h.get("created") or "", h.get("name") or ""))
+        later = [h for h in s.all("habits") if hc.upcoming(h, td)]
 
         # --- bugün: işaret listesi
         self.c_today.clear()
@@ -118,7 +119,7 @@ class HabitsPage(Page):
 
         # --- hazır alışkanlıklar
         clear_layout(self.sug)
-        names = {(h.get("name") or "").strip().lower() for h in habits}
+        names = {(h.get("name") or "").strip().lower() for h in habits + later}
         free = [tp for tp in hc.TEMPLATES if tp["name"].lower() not in names and
                 not (tp.get("source") == "study" and any(h.get("source") == "study" for h in habits))]
         for tp in free:

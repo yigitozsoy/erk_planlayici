@@ -1,39 +1,82 @@
-"""Hızlı ekle komutu (İngilizce, Todoist tarzı): tek satırdan görev ya da harcama.
+"""Hızlı ekle komutu (Türkçe ve İngilizce, Todoist tarzı): tek satırdan görev ya da harcama.
 
+  annemi ara yarın 18:00 #sosyal !         → görev: yarın 18:00, Sosyal, önemli
   call mom tomorrow 6pm #social !          → görev: yarın 18:00, Sosyal, önemli
-  report fri 14:00-15:30 #work +Thesis     → cuma 14:00–15:30, İş, Thesis projesi
-  gym every mon,wed,fri 7am #sport         → her Pzt / Çar / Cum tekrarlayan görev (repeat "w:0,2,4")
-  pay rent every month 1.12                → 1 Aralık'tan başlayıp her ay
-  spent 120 coffee with ali                → harcama: 120 ₺, kategori Kahve, not "with ali"
+  rapor cuma 14:00-15:30 #iş +Thesis       → cuma 14:00–15:30, İş, Thesis projesi
+  spor her pzt,çar,cum saat 7 #spor        → her Pzt / Çar / Cum tekrarlayan görev (repeat "w:0,2,4")
+  kira öde her ay 1.12                     → 1 Aralık'tan başlayıp her ay
+  harcadım 120 kahve aliyle                → harcama: 120 ₺, kategori Kahve, not "aliyle"
+  120₺ kahve aliyle  |  120 kahve harcadım → aynı harcama
 
-Tarih: today / tonight / tomorrow (tmr) / mon..sun (bir sonraki) / next week / next month / in 3 days / in 2 weeks /
-21.11 / 21.11.2026 / 2026-11-21 / nov 21 / 21 nov. Saat: 14:30, 9am, 9:30pm, "at 9", aralık 14-16 / 14:00-15:30.
-Tekrar: every day | daily | every weekday | every week | weekly | every month | monthly | every mon,wed.
-Öncelik: ! ya da !! ya da !high → high, !low → low. Kategori: #work #school #sport #social #finance #personal (+ Türkçe
-ve özel kategori adları). Proje: +ad (adın başı yeter). Tanınmayan sözcükler başlıkta kalır.
+Tarih: bugün / yarın / öbür gün / bu akşam / pzt..paz / haftaya / gelecek hafta / 3 gün sonra / 25 kasım /
+       today / tonight / tomorrow / mon..sun / next week / in 3 days / 21.11 / 2026-11-21 / nov 21.
+Saat: 14:30, 9am, 9:30pm, "saat 9" / "at 9", aralık 14:00-15:30 / saat 14-16.
+Tekrar: her gün / günlük / hafta içi / her hafta / haftalık / her ay / aylık / her pzt,çar | every day / daily / …
+Öncelik: ! / !! / !acil / !yüksek / !düşük / !high / !low / p1..p3. Kategori: #iş #ders #spor #sosyal … Proje: +ad.
 parse() saf fonksiyon; next_due() tekrarlayan görevin bir sonraki tarihi (store.update görev bitince kullanır).
 """
 import calendar
 import re
 from datetime import date, timedelta
 
+_TR_LOW = str.maketrans({"İ": "i", "I": "ı", "Ç": "ç", "Ğ": "ğ", "Ö": "ö", "Ş": "ş", "Ü": "ü"})
+_TR_ASCII = str.maketrans({"ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u"})
+
+
+def _low(s: str) -> str:
+    return (s or "").translate(_TR_LOW).lower()
+
+
+def _fold(s: str) -> str:
+    return _low(s).translate(_TR_ASCII)
+
+
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _DAY_FULL = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+_TR_DAYS = {
+    "pzt": 0, "pazartesi": 0,
+    "sal": 1, "salı": 1, "sali": 1,
+    "çar": 2, "çarş": 2, "çarşamba": 2, "carsamba": 2,
+    "per": 3, "perş": 3, "perşembe": 3, "persembe": 3,
+    "cum": 4, "cuma": 4,
+    "cmt": 5, "ctesi": 5, "cumartesi": 5,
+    "paz": 6, "pazar": 6,
+}
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_TR_MONTHS = {
+    "oca": 1, "ocak": 1,
+    "şub": 2, "şubat": 2, "subat": 2,
+    "mart": 3,
+    "nis": 4, "nisan": 4,
+    "mayıs": 5, "mayis": 5,
+    "haz": 6, "haziran": 6,
+    "tem": 7, "temmuz": 7,
+    "ağu": 8, "agu": 8, "ağustos": 8, "agustos": 8,
+    "eyl": 9, "eylül": 9, "eylul": 9,
+    "eki": 10, "ekim": 10,
+    "kas": 11, "kasım": 11, "kasim": 11,
+    "aralık": 12, "aralik": 12,
+}
 CAT_TAGS = {
     "work": "work", "job": "work", "iş": "work", "is": "work", "office": "work",
-    "school": "education", "edu": "education", "education": "education", "uni": "education", "class": "education",
-    "study": "education", "okul": "education", "ders": "education", "eğitim": "education",
-    "sport": "sport", "gym": "sport", "fitness": "sport", "spor": "sport", "health": "sport",
+    "school": "education", "edu": "education", "education": "education", "uni": "education", "üni": "education",
+    "class": "education", "study": "education", "okul": "education", "ders": "education", "eğitim": "education",
+    "egitim": "education",
+    "sport": "sport", "gym": "sport", "fitness": "sport", "spor": "sport", "beden": "sport", "health": "sport",
     "social": "social", "friends": "social", "family": "social", "sosyal": "social",
-    "finance": "finance", "money": "finance", "ekonomi": "finance", "para": "finance",
-    "personal": "personal", "home": "personal", "kişisel": "personal", "me": "personal",
+    "finance": "finance", "money": "finance", "ekonomi": "finance", "finans": "finance", "para": "finance",
+    "personal": "personal", "home": "personal", "kişisel": "personal", "kisisel": "personal", "me": "personal",
 }
 REPEATS = ("daily", "weekdays", "weekly", "monthly")
+_EXP_PREFIX = ("spent", "spend", "paid", "pay$", "expense", "harcadım", "harcadim", "harcama", "ödedim", "odedim", "gider")
+_EXP_SUFFIX = ("harcadım", "harcadim", "ödedim", "odedim")
+_CUR_AMT = re.compile(r"^(?:[₺$€£]\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:₺|tl|\$|€|£))$", re.I)
 
 
 def _weekday(tok):
-    tok = tok.lower().rstrip(".,")
+    tok = _low(tok).rstrip(".,")
+    if tok in _TR_DAYS:
+        return _TR_DAYS[tok]
     for i, (a, b) in enumerate(zip(DAYS, _DAY_FULL)):
         if tok == a or tok == b or (len(tok) >= 3 and b.startswith(tok)):
             return i
@@ -41,7 +84,9 @@ def _weekday(tok):
 
 
 def _month(tok):
-    tok = tok.lower().rstrip(".,")
+    tok = _low(tok).rstrip(".,")
+    if tok in _TR_MONTHS:
+        return _TR_MONTHS[tok]
     for i, m in enumerate(MONTHS):
         if len(tok) >= 3 and tok.startswith(m):
             return i + 1
@@ -70,11 +115,13 @@ def _future(today, m, d):
     return x
 
 
-_TIME = re.compile(r"^(\d{1,2})(?::(\d{2}))?(am|pm)?$", re.I)
-_RANGE = re.compile(r"^(\d{1,2}(?::\d{2})?(?:am|pm)?)-(\d{1,2}(?::\d{2})?(?:am|pm)?)$", re.I)
+_TIME = re.compile(r"^(\d{1,2})(?:[:.](\d{2}))?(am|pm)?$", re.I)
+_RANGE = re.compile(r"^(\d{1,2}(?:[:.]\d{2})?(?:am|pm)?)-(\d{1,2}(?:[:.]\d{2})?(?:am|pm)?)$", re.I)
 
 
-def _time(tok, need_colon=True):
+def _time(tok, need_colon=True, allow_dot=False):
+    if "." in tok and not allow_dot:
+        return None
     m = _TIME.match(tok)
     if not m:
         return None
@@ -90,13 +137,28 @@ def _time(tok, need_colon=True):
     return f"{h:02d}:{mi:02d}"
 
 
+def _is_expense(toks, low):
+    if not low or len(toks) < 2:
+        return None
+    if low[0] in _EXP_PREFIX:
+        return toks[1:]
+    if low[-1] in _EXP_SUFFIX and any(re.match(r"^\d+([.,]\d+)?$", x.replace("₺", "").replace("tl", "")) for x in low[:-1]):
+        return toks[:-1]
+    if _CUR_AMT.match(low[0]):
+        return toks
+    if re.match(r"^\d+([.,]\d+)?$", low[0]) and low[1] in ("tl", "₺", "lira") and len(toks) >= 3:
+        return [toks[0]] + toks[2:]
+    return None
+
+
 def parse(text, today, default_cat="personal", projects=(), custom_cats=()):
     """→ ("tasks" | "transactions", alanlar). projects: [(id, ad)], custom_cats: [(id, ad)]."""
     raw = (text or "").strip()
     toks = raw.split()
-    low = [x.lower() for x in toks]
-    if low and low[0] in ("spent", "spend", "paid", "pay$", "expense") and len(toks) > 1:
-        return _expense(toks[1:], today)
+    low = [_low(x) for x in toks]
+    exp_toks = _is_expense(toks, low)
+    if exp_toks is not None:
+        return _expense(exp_toks, today)
     used = [False] * len(toks)
     out = {"category": default_cat, "priority": "normal", "done": False}
     due = time = end = repeat = None
@@ -110,15 +172,21 @@ def parse(text, today, default_cat="personal", projects=(), custom_cats=()):
         w = low[i].rstrip(",")
         nxt = low[i + 1].rstrip(",") if i + 1 < len(toks) else ""
         nxt2 = low[i + 2].rstrip(",") if i + 2 < len(toks) else ""
+        prev = low[i - 1].rstrip(",") if i > 0 else ""
         # --- tekrar
-        if w == "every" and nxt:
-            if nxt in ("day", "night"):
+        if w in ("every", "her") and nxt:
+            if nxt in ("day", "night", "gün", "gun"):
                 repeat = "daily"
             elif nxt in ("weekday", "weekdays", "workday"):
                 repeat = "weekdays"
-            elif nxt == "week":
+            elif nxt == "hafta" and nxt2 in ("içi", "ici"):
+                repeat = "weekdays"
+                take(i, i + 1, i + 2)
+                i += 3
+                continue
+            elif nxt in ("week", "hafta"):
                 repeat = "weekly"
-            elif nxt == "month":
+            elif nxt in ("month", "ay"):
                 repeat = "monthly"
             else:
                 wds = [_weekday(p) for p in nxt.split(",") if p]
@@ -130,24 +198,52 @@ def parse(text, today, default_cat="personal", projects=(), custom_cats=()):
                 take(i, i + 1)
                 i += 2
                 continue
-        if w in ("daily", "weekly", "monthly"):
-            repeat = w
+        if w == "hafta" and nxt in ("içi", "ici"):
+            repeat = "weekdays"
+            take(i, i + 1)
+            i += 2
+            continue
+        if w in ("daily", "weekly", "monthly", "günlük", "gunluk", "haftalık", "haftalik", "aylık", "aylik"):
+            repeat = {"günlük": "daily", "gunluk": "daily", "haftalık": "weekly", "haftalik": "weekly",
+                      "aylık": "monthly", "aylik": "monthly"}.get(w, w)
             take(i)
             i += 1
             continue
         # --- tarih
-        if w in ("today", "tod", "tonight"):
+        if w in ("today", "tod", "tonight", "bugün", "bugun"):
             due = today
             if w == "tonight" and time is None:
                 time = "20:00"
             take(i)
-        elif w in ("tomorrow", "tmr", "tmrw"):
+        elif w == "bu" and nxt in ("akşam", "aksam"):
+            due = today
+            if time is None:
+                time = "20:00"
+            take(i, i + 1)
+            i += 2
+            continue
+        elif w in ("tomorrow", "tmr", "tmrw", "yarın", "yarin"):
             due = today + timedelta(days=1)
             take(i)
-        elif w == "next" and nxt in ("week", "month") + DAYS + _DAY_FULL:
-            if nxt == "week":
+        elif w in ("öbür", "obur") and nxt in ("gün", "gun"):
+            due = today + timedelta(days=2)
+            take(i, i + 1)
+            i += 2
+            continue
+        elif w == "haftaya":
+            wd = _weekday(nxt) if nxt else None
+            if wd is not None:
+                due = _next_wd(today, wd)
+                take(i, i + 1)
+                i += 2
+                continue
+            due = _next_wd(today, 0)
+            take(i)
+        elif w in ("next", "gelecek", "önümüzdeki", "onumuzdeki") and (
+                nxt in ("week", "month", "hafta", "ay") or _weekday(nxt) is not None):
+            if nxt in ("week", "hafta"):
                 due = _next_wd(today, 0)
-            elif nxt == "month":
+            elif nxt in ("month", "ay"):
                 y, m = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
                 due = date(y, m, 1)
             else:
@@ -162,6 +258,12 @@ def parse(text, today, default_cat="personal", projects=(), custom_cats=()):
             take(i, i + 1, i + 2)
             i += 3
             continue
+        elif w.isdigit() and nxt in ("gün", "gun", "hafta", "ay") and nxt2 == "sonra":
+            n = int(w)
+            due = today + timedelta(days=n * (7 if nxt == "hafta" else 30 if nxt == "ay" else 1))
+            take(i, i + 1, i + 2)
+            i += 3
+            continue
         elif _weekday(w) is not None and len(w) >= 3:
             due = _next_wd(today, _weekday(w))
             take(i)
@@ -169,7 +271,7 @@ def parse(text, today, default_cat="personal", projects=(), custom_cats=()):
             y, m, d = (int(x) for x in w.split("-"))
             due = _safe_date(y, m, d) or due
             take(i)
-        elif re.match(r"^\d{1,2}[./]\d{1,2}([./]\d{2,4})?$", w):
+        elif re.match(r"^\d{1,2}[./]\d{1,2}([./]\d{2,4})?$", w) and prev != "saat":
             parts = [int(x) for x in re.split(r"[./]", w)]
             if len(parts) == 3:
                 y = parts[2] + (2000 if parts[2] < 100 else 0)
@@ -188,31 +290,35 @@ def parse(text, today, default_cat="personal", projects=(), custom_cats=()):
             i += 2
             continue
         # --- saat
-        elif w == "at" and nxt and (_time(nxt, need_colon=False) or _RANGE.match(nxt)):
+        elif w in ("at", "saat") and nxt and (_time(nxt, need_colon=False, allow_dot=(w == "saat")) or _RANGE.match(nxt)):
             take(i)
         elif _RANGE.match(w):
             a, b = _RANGE.match(w).groups()
-            ta, tb = _time(a, need_colon=False), _time(b, need_colon=False)
-            # "5-10 pushups" başlıkta kalsın: iki nokta, am/pm ya da önünde "at" gerekir
-            if ta and tb and ta < tb and (":" in w or "m" in w or (i > 0 and low[i - 1] == "at")):
+            allow_dot = prev == "saat"
+            ta, tb = _time(a, need_colon=False, allow_dot=allow_dot), _time(b, need_colon=False, allow_dot=allow_dot)
+            # "5-10 pushups" başlıkta kalsın: iki nokta, am/pm ya da önünde "at"/"saat" gerekir
+            if ta and tb and ta < tb and (":" in w or "m" in w or prev in ("at", "saat")):
                 time, end = ta, tb
                 take(i)
-        elif _time(w) or (i > 0 and low[i - 1] == "at" and _time(w, need_colon=False)):
-            time = _time(w, need_colon=False)
+        elif _time(w) or (prev in ("at", "saat") and _time(w, need_colon=False, allow_dot=(prev == "saat"))):
+            time = _time(w, need_colon=False, allow_dot=(prev == "saat"))
             take(i)
         # --- öncelik / kategori / proje
-        elif re.match(r"^!+(high|h|low|l)?$", w) or w in ("p1", "p2", "p3"):
-            out["priority"] = "low" if w.endswith(("low", "l")) or w == "p3" else \
+        elif re.match(r"^!+(high|h|low|l|yüksek|yuksek|önemli|onemli|acil|düşük|dusuk)?$", w) or w in ("p1", "p2", "p3"):
+            out["priority"] = "low" if w.endswith(("low", "l", "düşük", "dusuk")) or w == "p3" else \
                 "normal" if w == "p2" else "high"
             take(i)
         elif w.startswith("#") and len(w) > 1:
             tag = w[1:]
-            cat = CAT_TAGS.get(tag) or next((cid for cid, name in custom_cats if name.casefold() == tag), None)
+            ftag = _fold(tag)
+            cat = CAT_TAGS.get(tag) or CAT_TAGS.get(ftag) or next(
+                (cid for cid, name in custom_cats if _low(name) == tag or _fold(name) == ftag), None)
             if cat:
                 out["category"] = cat
                 take(i)
         elif w.startswith("+") and len(w) > 1 and projects:
-            p = next((pid for pid, name in projects if name.casefold().startswith(w[1:])), None)
+            fp = _fold(w[1:])
+            p = next((pid for pid, name in projects if _fold(name).startswith(fp)), None)
             if p:
                 out["project"] = p
                 take(i)
@@ -238,17 +344,20 @@ def _expense(toks, today):
     from .budget import EXPENSE_CATS
     amount, rest = None, []
     for tk in toks:
-        v = tk.replace("₺", "").replace("tl", "").replace("TL", "").replace(",", ".")
+        v = _low(tk).replace("₺", "").replace("tl", "").replace("$", "").replace("€", "").replace("£", "").replace(",", ".")
         if amount is None and re.match(r"^\d+(\.\d+)?$", v):
             amount = float(v)
+        elif amount is not None and _low(tk) in ("tl", "₺", "lira") and not rest:
+            continue
         else:
             rest.append(tk)
     cat = "Diğer"
     note = rest
     if rest:
-        first = rest[0].casefold()
-        hit = next((c for c in EXPENSE_CATS if c.casefold().startswith(first) or first in _EXP_WORDS.get(c, ())),
-                   None)
+        first = _low(rest[0])
+        ffirst = _fold(rest[0])
+        hit = next((c for c in EXPENSE_CATS if _low(c).startswith(first) or _fold(c).startswith(ffirst)
+                    or first in _EXP_WORDS.get(c, ()) or ffirst in _EXP_WORDS.get(c, ())), None)
         if hit:
             cat, note = hit, rest[1:]
     return "transactions", {"kind": "expense", "amount": amount or 0.0, "category": cat, "date": today.isoformat(),
@@ -256,14 +365,27 @@ def _expense(toks, today):
 
 
 _EXP_WORDS = {
-    "Market": ("grocery", "groceries", "market", "supermarket"), "Dışarıda yemek": ("food", "lunch", "dinner",
-    "restaurant", "breakfast", "eat"), "Kahve": ("coffee", "cafe", "tea"), "Akaryakıt": ("fuel", "gas", "petrol"),
-    "Otopark": ("parking",), "Toplu taşıma": ("bus", "metro", "taxi", "transit", "uber"), "Kira": ("rent",),
-    "Faturalar": ("bill", "bills", "electricity", "water", "internet", "phone"), "Abonelik": ("subscription",),
-    "Eğlence": ("movie", "cinema", "concert", "fun", "bar", "game"), "Seyahat": ("travel", "trip", "hotel",
-    "flight"), "Giyim": ("clothes", "shoes"), "Elektronik": ("electronics", "tech"), "Sağlık": ("pharmacy",
-    "doctor", "medicine"), "Spor": ("gym",), "Kitap": ("book", "books"), "Hediye": ("gift",),
-    "Kişisel bakım": ("haircut", "barber", "cosmetics"), "Eğitim": ("course", "tuition"),
+    "Market": ("grocery", "groceries", "market", "supermarket", "migros", "bim", "a101", "şok", "sok", "manav", "fırın", "firin"),
+    "Dışarıda yemek": ("food", "lunch", "dinner", "restaurant", "breakfast", "eat", "yemek", "öğle", "ogle",
+                       "akşam", "aksam", "kahvaltı", "kahvalti", "restoran", "döner", "doner", "burger", "pizza"),
+    "Kahve": ("coffee", "cafe", "tea", "kahve", "çay", "cay", "kafe"),
+    "Akaryakıt": ("fuel", "gas", "petrol", "benzin", "mazot", "yakıt", "yakit"),
+    "Otopark": ("parking", "otopark"),
+    "Toplu taşıma": ("bus", "metro", "taxi", "transit", "uber", "otobüs", "otobus", "taksi", "dolmuş", "dolmus", "vapur"),
+    "Kira": ("rent", "kira"),
+    "Faturalar": ("bill", "bills", "electricity", "water", "internet", "phone", "fatura", "elektrik", "su",
+                  "doğalgaz", "dogalgaz", "telefon"),
+    "Abonelik": ("subscription", "abonelik"),
+    "Eğlence": ("movie", "cinema", "concert", "fun", "bar", "game", "sinema", "konser", "oyun", "film"),
+    "Seyahat": ("travel", "trip", "hotel", "flight", "seyahat", "otel", "uçak", "ucak", "bilet"),
+    "Giyim": ("clothes", "shoes", "kıyafet", "kiyafet", "ayakkabı", "ayakkabi", "giyim"),
+    "Elektronik": ("electronics", "tech", "elektronik"),
+    "Sağlık": ("pharmacy", "doctor", "medicine", "eczane", "ilaç", "ilac", "doktor", "hastane", "sağlık", "saglik"),
+    "Spor": ("gym", "spor", "salon"),
+    "Kitap": ("book", "books", "kitap"),
+    "Hediye": ("gift", "hediye"),
+    "Kişisel bakım": ("haircut", "barber", "cosmetics", "berber", "kuaför", "kuafor", "traş", "tras"),
+    "Eğitim": ("course", "tuition", "kurs", "eğitim", "egitim"),
 }
 
 

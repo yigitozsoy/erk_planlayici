@@ -303,15 +303,33 @@ class Body3D(QWidget):
 
 
 # ============================================================ gerçek model: önceden çizilmiş kareler
-FRAMES_ZIP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "body_frames.zip")
-_FRAMES = None
+_ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+MODELS = (("athletic", "body_frames.zip"), ("classic", "body_frames_classic.zip"))
+FRAMES_ZIP = os.path.join(_ASSETS, "body_frames.zip")
+_FRAMES = {}
 
 
-def load_frames(path=FRAMES_ZIP):
-    """(meta, [QImage Indexed8]) ya da None. Paket yerelde üretilir (packaging/make_body.py), depoda yok."""
-    global _FRAMES
-    if _FRAMES is None:
-        _FRAMES = False
+def available_models():
+    """Kurulu 3B model anahtarları (ör. ['athletic', 'classic'])."""
+    return [k for k, fn in MODELS if os.path.exists(os.path.join(_ASSETS, fn))]
+
+
+def load_frames(key=None):
+    """(meta, [QImage Indexed8]) ya da None. key None ise prefs 'body_model' kullanılır."""
+    if key is None:
+        from .config import prefs
+        key = prefs.get("body_model", "athletic")
+    files = dict(MODELS)
+    if key in files:
+        order = [key] + [k for k, _ in MODELS if k != key]
+    else:
+        order = [key] if os.path.exists(str(key)) else [k for k, _ in MODELS]
+    for k in order:
+        if k in _FRAMES:
+            if _FRAMES[k]:
+                return _FRAMES[k]
+            continue
+        path = os.path.join(_ASSETS, files[k]) if k in files else str(k)
         try:
             with zipfile.ZipFile(path) as zf:
                 meta = json.loads(zf.read("meta.json"))
@@ -321,10 +339,11 @@ def load_frames(path=FRAMES_ZIP):
                     if im.format() != QImage.Format.Format_Indexed8:
                         im = im.convertToFormat(QImage.Format.Format_Indexed8)
                     imgs.append(im)
-            _FRAMES = (meta, imgs)
+            _FRAMES[k] = (meta, imgs)
+            return _FRAMES[k]
         except (OSError, KeyError, ValueError, zipfile.BadZipFile):
-            _FRAMES = False
-    return _FRAMES or None
+            _FRAMES[k] = False
+    return None
 
 
 class ModelView(QWidget):
@@ -335,9 +354,10 @@ class ModelView(QWidget):
     MUSCLE = (150, 150, 156)
     HOT = (229, 57, 53)
 
-    def __init__(self, height=440, frames=None):
+    def __init__(self, height=440, frames=None, model_key=None):
         super().__init__()
-        self.meta, self.imgs = frames or load_frames()
+        self.model_key = model_key
+        self.meta, self.imgs = frames or load_frames(model_key)
         self.keys = self.meta["keys"]
         self.ns = self.meta["shades"]
         self.n = len(self.imgs)
@@ -354,6 +374,23 @@ class ModelView(QWidget):
         self._anim.setInterval(16)
         self._anim.timeout.connect(self._tick)
         self._make_table()
+
+    def set_model(self, key):
+        fr = load_frames(key)
+        if fr is None or (key == self.model_key and fr[0] is self.meta):
+            return
+        self.model_key = key
+        self.meta, self.imgs = fr
+        self.keys = self.meta["keys"]
+        self.ns = self.meta["shades"]
+        self.n = len(self.imgs)
+        self.hover = None
+        self._make_table()
+        self.update()
+
+    def sync_model(self):
+        from .config import prefs
+        self.set_model(prefs.get("body_model", "athletic"))
 
     # ---------------------------------------------------------------- renkler
     def base_rgb(self, key):
@@ -510,5 +547,7 @@ class ModelView(QWidget):
 
 def body_view(height=440):
     """Gerçek model paketi varsa ModelView, yoksa elipsoidlerden kurulan Body3D."""
-    fr = load_frames()
-    return ModelView(height, fr) if fr else Body3D(height)
+    from .config import prefs
+    key = prefs.get("body_model", "athletic")
+    fr = load_frames(key)
+    return ModelView(height, fr, model_key=key) if fr else Body3D(height)

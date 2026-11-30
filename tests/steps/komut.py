@@ -90,3 +90,169 @@ def _cli(ctx):
     for f in (rice, powder):
         store.delete("foods", f["id"])
     store.delete("habits", h["id"])
+
+
+@step("geliştirici konsolu: Shift+\" modu açar, \" açar / kapatır, yazı alanında yazılır, komut / go / geçmiş / tamamlama")
+def _console(ctx):
+    from PyQt6.QtCore import Qt, QEvent
+    from PyQt6.QtGui import QKeyEvent
+    from PyQt6.QtWidgets import QLineEdit
+    from erk.config import prefs
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    con, keys = win.console, win.console_keys
+    old_mode, old_hist = prefs.get("dev_mode"), list(prefs.get("console_history") or [])
+    win.show_page("today")
+    win.activateWindow()
+    _pump(app)
+
+    def key(shift=False, scan=41, k=Qt.Key.Key_QuoteDbl, text='"'):
+        mods = Qt.KeyboardModifier.ShiftModifier if shift else Qt.KeyboardModifier.NoModifier
+        return QKeyEvent(QEvent.Type.KeyPress, k, mods, scan, 0, 0, text)
+
+    def settle():
+        for _ in range(30):
+            _pump(app)
+            if con._anim is None or con._anim.state() != con._anim.State.Running:
+                break
+            import time
+            time.sleep(0.01)
+        _pump(app)
+
+    prefs.set("dev_mode", False)
+    assert not keys.handle(key())                               # mod kapalı: " sayfaya gider, konsol açılmaz
+    assert not con.isVisible()
+    assert not keys.handle(key(scan=40))                        # başka fiziksel tuş (US ' / ") dokunmaz
+    assert keys.handle(key(shift=True, k=Qt.Key.Key_Eacute, text="é"))   # Shift+": mod açık + konsol
+    settle()
+    assert prefs.get("dev_mode") and con.isVisible() and con.height() > 100
+    con.edit.setText("meal ")
+    con.edit.setFocus()
+    _pump(app)
+    if app.focusWidget() is con.edit:                           # komutun içinde " yazılır
+        assert not keys.handle(key())
+    con.edit.clear()
+    _pump(app)
+    if app.focusWidget() is con.edit:
+        assert keys.handle(key())                               # boş satırda " kapatır
+    else:
+        con.close_panel()
+    settle()
+    assert not con.isVisible()
+    assert keys.handle(key(scan=0))                             # yapay olay (tarama kodu yok): tuş koduna bakılır
+    settle()
+    assert con.isVisible()
+    # komutlar: cli ile aynı depo, hata kırmızı, tırnak, go, clear
+    code, out = con.execute("day")
+    assert code == 0 and out.startswith("#")
+    code, out = con.execute("add tasks title=\"GIZLI konsol görevi\" due=yarın")
+    assert code == 0
+    tid = next(x["id"] for x in store.all("tasks") if x.get("title") == "GIZLI konsol görevi")
+    assert con.execute("yokboyle")[0] != 0
+    assert con.execute("meal \"kapanmamış")[0] == 1
+    assert con.execute("go beden") == (0, "sport") and win.current == "sport"
+    assert con.execute("go today") == (0, "today")
+    assert con.execute("go yokboylesayfa")[0] == 1
+    if ctx["shots"]:
+        con.execute("list tasks --q GIZLI --fields title,due")
+        settle()
+        win.grab().save(os.path.join(ctx["shots"], "console.png"))
+    con.execute("clear")
+    assert con.output_text() == ""
+    # geçmiş + tamamlama
+    con.edit.setText("lis")
+    con._complete()
+    assert con.edit.text() == "list "
+    con.edit.setText("list hab")
+    con._complete()
+    assert con.edit.text() == "list habits "
+    con.edit.setText("day")
+    con._submit()
+    assert prefs.get("console_history")[-1] == "day"
+    # yazı alanındayken " normal yazılır (konsol kapalı, mod açık)
+    con.close_panel()
+    settle()
+    le = QLineEdit(win.pages["today"])
+    le.show()
+    le.setFocus()
+    _pump(app)
+    if app.focusWidget() is le:
+        assert not keys.handle(key())
+    le.deleteLater()
+    # Shift+" modu kapatır
+    assert keys.handle(key(shift=True))
+    settle()
+    assert not prefs.get("dev_mode") and not con.isVisible()
+    store.delete("tasks", tid)
+    prefs.set("dev_mode", old_mode)
+    prefs.set("console_history", old_hist)
+
+
+@step("global arama / komut paleti (Ctrl+K): Türkçe katlama, sayfalar, kayıtlar, klavye seçimi")
+def _palette(ctx):
+    from PyQt6.QtCore import Qt, QEvent
+    from PyQt6.QtGui import QKeyEvent
+    from erk import palette
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+
+    nt = store.add("notes", {"title": "GIZLI Şantiye Notu", "body": "özel arama içeriği", "category": "work",
+                             "pinned": False, "updated": "2026-11-28T12:00:00"})
+    tk = store.add("tasks", {"title": "GIZLI İzin Dilekçesi", "category": "personal", "done": False})
+    cs = store.add("courses", {"name": "GIZLI Isı Transferi", "code": "MAK301", "credits": 5})
+
+    try:
+        # boş sorgu: eylemler + görünür sayfalar
+        empty = palette.search(store, "", win)
+        assert empty and any(x["kind"] == "page" for x in empty) and any(x["kind"] == "action" for x in empty)
+
+        # Türkçe katlama: santiye -> Şantiye, izin -> İzin, isi -> Isı, egitim -> Eğitim
+        r_note = palette.search(store, "gizli santiye", win)
+        assert r_note and r_note[0]["kind"] == "notes" and "Şantiye" in r_note[0]["title"], r_note
+        r_task = palette.search(store, "gizli izin", win)
+        assert r_task and r_task[0]["kind"] == "tasks", r_task
+        r_course = palette.search(store, "gizli isi", win)
+        assert r_course and r_course[0]["kind"] == "courses", r_course
+        r_page = palette.search(store, "egitim", win)
+        assert any(x["kind"] == "page" for x in r_page), r_page
+
+        # iletişim kutusu: klavye okları + Enter notu açar
+        d = palette.PaletteDialog(win)
+        d.show()
+        _pump(app)
+        d.edit.setText("gizli santiye")
+        _pump(app)
+        assert d._rows and d._idx == 0
+        ev_down = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+        d.eventFilter(d.edit, ev_down)
+        assert d._idx == 0   # tek sonuçta döngüde 0 kalır
+        d._activate()
+        _pump(app, 4)
+        assert win.current == "notes" and win.pages["notes"].cur == nt["id"]
+        d.deleteLater()
+
+        # ders sonucunu çalıştırmak Eğitim sayfasında dersi açar
+        r_course[0]["run"](win)
+        _pump(app, 4)
+        assert win.current == "education"
+    finally:
+        store.delete("notes", nt["id"])
+        store.delete("tasks", tk["id"])
+        store.delete("courses", cs["id"])
+
+
+@step("sistem tepsisi: menü öğeleri, tercih anahtarı, açıkken kapanmada uygulama yaşar")
+def _tray(ctx):
+    from erk.config import prefs
+    from erk.i18n import t
+    win = ctx["win"]
+    old = prefs.get("tray_on", True)
+    try:
+        win.tray._fill_menu()
+        labels = [a.text() for a in win.tray.menu.actions() if not a.isSeparator()]
+        assert t("tray_open") in labels and t("tray_quit") in labels and t("tray_widget") in labels, labels
+        assert any("Ctrl+K" in x for x in labels) and any("Ctrl+N" in x for x in labels), labels
+        win.set_tray(False)
+        assert prefs.get("tray_on") is False
+        win.set_tray(True)
+        assert prefs.get("tray_on") is True
+    finally:
+        win.set_tray(old)

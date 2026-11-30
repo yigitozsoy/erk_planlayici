@@ -102,6 +102,8 @@ def _schema(coll, store):
     if coll == "routine":
         return [("title", "f_title", "text", None),
                 ("category", "f_category", "cats", None),
+                ("kind", "f_block_kind", "choice", [("", t("bk_kind_auto"))] + [(k, t("bk_kind_" + k))
+                                                                              for k in ("lesson", "flow", "sport", "meeting")]),
                 ("days", "f_days", "days", None),
                 ("start", "f_start", "time?", None),
                 ("end", "f_end", "time?", None),

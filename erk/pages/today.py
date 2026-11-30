@@ -5,13 +5,13 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QLabel, QWidget, QPushButton
 
 from ..config import day_today, day_of
-from ..components import Page, Card, Row, WeekStrip, Ring, MonthCalendar
+from ..components import Page, Card, Row, MonthCalendar, SegmentRing, WeekCycle, MACRO_COLORS, sub_label
 from ..widgets import IconButton
 from ..config import prefs
 from ..forms import edit_item, bind_row
-from ..i18n import t, fmt_day_month, fmt_long_date, fmt_money, fmt_month, fmt_num, WEEKDAYS_SHORT
+from ..i18n import t, fmt_long_date, fmt_money, fmt_month, fmt_num, WEEKDAYS_SHORT, WEEKDAYS_LONG
 from ..store import parse_date, week_start
-from . import task_row, deadline_row, routine_row, time_lead, QuickTask, CAT_ICON, KIND_ICON
+from . import task_row, deadline_row, routine_row, time_lead, CAT_ICON, KIND_ICON
 
 # takvim noktalarının rengi (tür → tema rolü), soldan sağa öncelik sırası
 DOT_ROLE = {"exam": "bad", "task": "text", "project": "text", "debt_owe": "text", "debt_owed": "text",
@@ -68,8 +68,6 @@ class TodayPage(Page):
         self.c_prog.add_clicked.connect(lambda: edit_item(win, "routine"))
         self.c_todo = Card(t("todo"), add_tip=t("add_task"))
         self.c_todo.add_clicked.connect(lambda: edit_item(win, "tasks", preset={"due": day_today().isoformat()}))
-        self.c_todo.layout().addSpacing(6)
-        self.c_todo.layout().addWidget(QuickTask(win))
 
         # sağ üst: bu ayın takvimi
         self.c_cal = Card("", add_tip=t("add_task"))
@@ -104,22 +102,80 @@ class TodayPage(Page):
         self.c_pinned = Card(t("pinned_notes"))
         self.add(self.c_pinned)
 
-        # haftanın özeti: sabit parçalar
-        wk = QHBoxLayout()
-        wk.setSpacing(16)
-        self.ring = Ring(92)
-        wk.addWidget(self.ring)
-        right = QVBoxLayout()
-        right.setSpacing(4)
-        self.sport_lbl = QLabel()
-        self.sport_lbl.setObjectName("RowTitle")
-        self.strip = WeekStrip(WEEKDAYS_SHORT())
-        right.addWidget(self.sport_lbl)
-        right.addWidget(self.strip)
-        wk.addLayout(right, 1)
-        self.week_top = QWidget()
-        self.week_top.setLayout(wk)
-        self.c_week.layout().insertWidget(1, self.week_top)
+        # alışkanlıklar kartının üstünde üç halka: beslenme (makro renkli, kaloriyle dolar), antrenman (haftanın
+        # 7 günü, tıkla = o günü işaretle), para (bu ayın harcaması, bütçe gruplarına göre renkli)
+        self.dials = QWidget()
+        dl = QHBoxLayout(self.dials)
+        dl.setContentsMargins(0, 4, 0, 6)
+        dl.setSpacing(6)
+        self.d_food = SegmentRing(132, 11, pad=10)
+        self.d_food.clicked.connect(self._open_food)
+        self.d_sport = WeekCycle([w[:1] for w in WEEKDAYS_SHORT()], 132, 10, names=WEEKDAYS_LONG())
+        self.d_sport.day_clicked.connect(self._sport_day)
+        self.dial_boxes = {}
+        for key, w in (("food", self.d_food), ("sport", self.d_sport)):
+            box = QWidget()
+            bv = QVBoxLayout(box)
+            bv.setContentsMargins(0, 0, 0, 0)
+            bv.setSpacing(2)
+            bv.addWidget(w, 0, Qt.AlignmentFlag.AlignHCenter)
+            cap = sub_label(t("dial_" + key))
+            cap.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+            bv.addWidget(cap)
+            dl.addWidget(box, 1)
+            self.dial_boxes[key] = box
+        self.c_habits.layout().insertWidget(1, self.dials)
+        self._sport_habit = None
+        self._sport_ws = None
+
+    # ------------------------------------------------------------ halkalar
+    def _open_food(self):
+        self.win.show_page("sport")
+        pg = self.win.pages["sport"]
+        if hasattr(pg, "_tab"):
+            pg._tab("food")
+
+    def _sport_day(self, i):
+        from .. import habits_core as hc
+        d = self._sport_ws + timedelta(days=i)
+        if d > day_today():
+            return
+        if self._sport_habit is None:
+            self.win.show_page("sport")
+            return
+        hc.cycle(self.store, self._sport_habit, d)
+
+    def _fill_dials(self, s, td):
+        from .. import habits_core as hc
+        # --- beslenme: halka kaloriyle dolar, parçalar makroların kalorisi
+        meals = [m for m in s.all("meals") if parse_date(m.get("date")) == td]
+        tot = {k: sum(float(m.get(k) or 0) for m in meals) for k in ("kcal", "protein", "carbs", "fat")}
+        gk = float(prefs.get("goal_kcal") or 2400)
+        parts = [(tot["protein"] * 4 / gk, MACRO_COLORS["protein"]), (tot["carbs"] * 4 / gk, MACRO_COLORS["carbs"]),
+                 (tot["fat"] * 9 / gk, MACRO_COLORS["fat"])]
+        self.d_food.set(parts, str(int(round(tot["kcal"]))), t("dial_kcal_of", g=int(gk)))
+        self.d_food.setToolTip(chr(10).join(
+            [t("dial_food_tip")] + [t("dial_macro_line", m=t("macro_" + k), v=int(round(tot[k])),
+                                      g=int(float(prefs.get("goal_" + k) or 0)))
+                                    for k in ("protein", "carbs", "fat")]))
+        # --- antrenman: haftanın 7 günü (alışkanlık işareti ya da girilmiş antrenman)
+        ws = week_start(td)
+        self._sport_ws = ws
+        h = next((x for x in hc.active(s, td) if hc.is_sport(x) and not hc.is_quit(x)), None)
+        self._sport_habit = h
+        sdays = s.sport_days(ws, ws + timedelta(days=6))
+        vals = []
+        for i in range(7):
+            d = ws + timedelta(days=i)
+            v = (hc.state(h, d, s) or 0) if h else 0
+            vals.append(1.0 if d in sdays else float(v))
+        goal = hc.rules(h)[0] if h else s.sport_goal(ws)
+        n = sum(vals)
+        ntxt = fmt_num(n, 1) if n % 1 else str(int(n))
+        self.d_sport.set(vals, td.weekday(), f"{ntxt}/{int(goal)}" if goal else ntxt,
+                         t("dial_goal_done") if goal and n >= goal else t("dial_workouts"), goal=goal)
+        self.d_sport.set_tip(t("dial_sport_tip"))
+        self.dial_boxes["sport"].setVisible(bool(prefs.get("show_sport_on_today", True)))
 
     # ------------------------------------------------------------ takvim
     def _cal_shift(self, k):
@@ -284,18 +340,7 @@ class TodayPage(Page):
         self.c_dead.set_sub(t("next_n_days", n=days))
 
         # --- haftanın özeti
-        ws = week_start(td)
-        goal = s.sport_goal(ws)
-        sdays = s.sport_days(ws, ws + timedelta(days=6))
-        n = len(sdays)
-        if goal:
-            self.ring.set(n / goal, f"{n}/{goal}", t("days"), "good" if n >= goal else "text")
-            self.sport_lbl.setText(t("sport_week", n=n, g=goal))
-        else:
-            self.ring.set(0, t("sport_break_short"), "", "text3")
-            self.sport_lbl.setText(t("sport_break_until", d=fmt_day_month(s.sport_break()[1])))
-        self.strip.set([(ws + timedelta(days=i)) in sdays for i in range(7)], td.weekday())
-        self.week_top.setVisible(bool(prefs.get("show_sport_on_today", True)))
+        self._fill_dials(s, td)
         self.c_week.clear()
         if prefs.get("show_finance_on_today", True):
             inc, exp = s.month_totals(td.year, td.month)
@@ -324,10 +369,12 @@ class TodayPage(Page):
         from .habits import habit_row
         from .. import habits_core as hc
         self.c_habits.clear()
-        habits = sorted(s.all("habits"), key=lambda h: (h.get("created") or "", h.get("name") or ""))
+        habits = sorted(hc.active(s, td), key=lambda h: (h.get("created") or "", h.get("name") or ""))
         tot = 0.0
         for h in habits:
             tot += hc.state(h, td, s) or 0
+            if h is self._sport_habit:          # antrenman halkada (tıkla = işaretle), satır tekrar etmesin
+                continue
             self.c_habits.add(habit_row(win, s, h, td, show_cat=False))
         if not habits:
             self.c_habits.empty(t("no_habits"))

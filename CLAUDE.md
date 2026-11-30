@@ -57,6 +57,12 @@ erk/
   components/     paket, aynı düzen: base (Page görünür olunca yenilenir, Card, Row, button / sub_label /
                   clear_layout = layout boşaltmanın TEK yeri), stats, charts (ChipBar dahil), month_calendar, daygrid, flow
   theme.py        gamma paletleri + kart/rozet stilleri; sayı kutusu okları assets/spin_*.svg (theme.spin_img)
+                  Pencere stili prefs ui_style "erk" | "mac" (Seçenekler > Genel > Görünüm): mac = theme.MAC renkleri
+                  (çeşit yalnızca koyu/açık seçer) + _mac_qss erk QSS'inin üstüne yazılır; titlebar.TrafficLight solda,
+                  Nav satırları 30 px ve ayırıcı yerine boşluk. Smoke: `--mac` bayrağı. Yazı tipi iki stilde de Segoe UI
+                  Variable (büyük başlıklar Display kesimi, theme.DISPLAY_FONT; mac'te tnum). Inter gömüldü, kullanıcı
+                  "çok kötü" dedi, kaldırıldı: başka yazı tipi gömme. mac yazı dizisi 11/12/13/15/22 px, en fazla 600. Kartlar sayfa renginde + ince çizgi; açık tema sıcak kirli
+                  beyaz (#fbfbfa). Tek canlı renk theme.mac_accent() = Seçenekler'deki vurgu (gri ise hiç yok).
   i18n.py         t() + biçimler; metinler erk/locales/tr.json, en.json (spec datas'ta). Yeni anahtar iki dosyaya da
   icons.py        Material yolları; kategori ikonları cat_education / cat_work / cat_sport takma adları (tek satırda değişir)
                   Bugün'deki ay takvimi: components.MonthCalendar + store.items_between(a, b)
@@ -69,7 +75,15 @@ erk/
                   Hazır şablonlar hc.TEMPLATES (Alışkanlıklar'da çip). Başka yerler hc.state / streak_info kullanır,
                   day_set(h.days) değil. source "workout" = antrenman girilen gün tam ("Spora git" şablonu; varsa
                   Spor sayfasındaki seri kutusu hc.auto_source'un serisini gösterir). Bugün sayfasında
-                  "Alışkanlıklar" kartı (habits.habit_row, prefs show_habits_on_today). Haftalık programda
+                  "Alışkanlıklar" kartı (habits.habit_row, prefs show_habits_on_today).
+                  Kartın üstünde iki halka (components/dials.py): SegmentRing beslenme (kaloriyle dolar; protein kırmızı,
+                  karbonhidrat yeşil, yağ sarı), WeekCycle antrenman (7 gün parçası, degrade + hale, yarım gün kesikli,
+                  içte haftalık hedef halkası, açılışta tepeden bugüne dönen kuyruklu yıldız; tıkla = spor alışkanlığını
+                  hc.cycle, o alışkanlığın satırı listede çıkmaz). Para halkası Bugün'de YOK (kullanıcı istemedi):
+                  Ekonomi > Bütçe kartının üstünde (ayın harcaması, grup renkleri). Değer değişince animasyon.
+                  Para kuruşsuz gösterilir (i18n.fmt_money yuvarlar). Bugün'deki Yapılacaklar'da yazı alanı yok (+ ile
+                  eklenir); yer tutucularda örnek verme ("ör. ..." kullanıcı istemedi). İleri başlangıçlı alışkanlık (start > bugün, ör. NoFap
+                  1 Ocak) hc.upcoming → o güne kadar listelerde yok; listeler hc.active(store) kullanır. Haftalık programda
                   saatsiz alışkanlıklar günde TEK kutu ("Alışkanlık 3/6", tıkla = işaretleme menüsü,
                   schedule._habit_menu); saatliler ayrı kutu. Alışkanlık kartları iki sütun (ResponsiveRow 900).
                   Ders çalışma kareleri Eğitim'deki ders kartlarında (courses.study_days, store.toggle_day;
@@ -78,8 +92,11 @@ erk/
                   sık yenen çipleri components.FlowLayout ile satıra sarılır.
   sürüm 2         Program: iki hafta alt alta (schedule.WEEKS = 2: bu hafta + önümüzdeki hafta, cols 14 sütun; telefon
                   sayfası tek hafta + oklar), her haftanın başında "47. hafta" (ISO). Kutu renkleri theme.BLOCK_KINDS
-                  (Block kind özelliği → #Block[kind=...]): spor yeşil, ders mavi, toplantı / etkinlik (iş, sosyal,
-                  events) sarı, görev camgöbeği; önemli kırmızı hepsini ezer. Programa yalnızca spor alışkanlıkları
+                  (Block kind özelliği → #Block[kind=...]): antrenman yeşil, ders mavi, etkinlik (iş, sosyal, events)
+                  turuncu, flow beyaz (açık temada koyu, theme.block_color; ders çalışma / proje = kendini geliştirme),
+                  görev kesikli gri; önemli kırmızı hepsini ezer. Tür kayıttan: routine/task "kind" (formda "Tür",
+                  schedule.KINDS) yoksa kategoriden. Kutu sade: kategori ikonu yok, "(D212) Ders" kodu saat satırına,
+                  yer yalnızca ipucunda. Kullanıcı "spor" yerine "antrenman" der (cat_sport = Antrenman / Workout). Programa yalnızca spor alışkanlıkları
                   girer (hc.is_sport; prefs habits_in_schedule varsayılan açık). Her kayıt ayrı kutu (schedule.Block; important → #BlockImportant kırmızı: routine/events
                   "important", görev priority=high, puansız sınav, proje deadline'ı). Formda kategori = ikon düğmeleri
                   (forms.CategoryPicker, tür "cats"). prefs show_place=False → schema() "place" alanını çıkarır
@@ -164,7 +181,7 @@ erk/
                   Kütüphane / harita / bucket telefon sayfasına GİTMEZ (smoke denetler).
   sürükle-bırak   Row.drag_data "coll:id" + Card.accept_drop(colls, fn) (components.DRAG_MIME): görev → Yaklaşan
                   sınavlar / ders kartı (sınav), proje kartı (projeye ata).
-  Beden sayfası   eski adı Spor (anahtar hâlâ "sport", nav_sport = "Beden"; görev kategorisi cat_sport "Spor" kalır).
+  Beden sayfası   eski adı Spor (anahtar hâlâ "sport", nav_sport = "Beden"; görev kategorisi cat_sport "Antrenman").
                   Üç sekme (ChipBar, her açılışta ev): home = ev ikonu (Vücudum kilo/yağ, Gelişimim, HeroCard,
                   BodyCard), train = Antrenmanlar (hafta + son haftalar, kutular, rekorlar, günlük, programlar),
                   food = Beslenme (halkalar, öğünler, besin kütüphanesi). Kart eklerken tab_widgets'a koy; üst
@@ -231,6 +248,11 @@ erk/
                   "Formlar…" eski menü; titlebar + düğmesi menü). QuickTask satırları da çözümler. Tekrarlayan görev: task.repeat
                   (daily / weekdays / weekly / monthly / "w:0,2,4"); store.update done=True → _repeat_task sonrakini açar
                   (next_id, biten kopyada repeat_was), done=False geri alır.
+  console.py      geliştirici konsolu: Esc'nin altındaki tuş (TR-Q ", tarama kodu 41 → düzenden bağımsız). Shift+" =
+                  prefs dev_mode aç/kapa; mod açıkken " konsolu açar/kapatır (yazı alanında " yazılır; konsol satırı boşken
+                  kapatır), Esc kapatır. Satır shlex ile bölünüp cli.run(win.store) → aynı komutlar; ek: help, clear, go <sayfa>,
+                  exit. ↑↓ geçmiş (prefs console_history), Tab tamamlar. Uygulama düzeyi event filter (ConsoleKeys), iletişim
+                  kutusu açıkken çalışmaz. Smoke: komut.py "geliştirici konsolu".
   pickers.py      DateButton / TimeButton: formlarda (OptDate / OptTime), spor arası, antrenman, uyku. Tıkla → açılır
                   takvim (MonthCalendar; başlık → 12 ay → 12'şer yıl; üstte "17.11.2026" yazıp Enter; Bugün / Yarın /
                   Gelecek hafta) ya da saat (00-23) + dakika (5 dk) ızgarası,

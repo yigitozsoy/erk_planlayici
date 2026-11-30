@@ -179,6 +179,8 @@ class DevPreviewCard(ClickCard):
         dlg.exec()
 
     def refresh(self):
+        if hasattr(self.model, "sync_model"):
+            self.model.sync_model()
         bw = fitness.body_weight(self.store)
         dev = fitness.development(self.store, bw)
         heat = {m: fitness.dev_heat(d["q"]) for m, d in dev.items()}

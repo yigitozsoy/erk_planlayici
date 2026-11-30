@@ -230,7 +230,8 @@ class ShutdownPage(Page):
         self.t_tasks.set(f"{len(done)}/{total}" if total else str(len(done)),
                          t("plan_y_tasks_note", n=len(left)) if left else (t("plan_y_all_done") if total else ""),
                          "good" if total and not left else None)
-        habits = s.all("habits")
+        from .. import habits_core as _hc
+        habits = _hc.active(s)
         hd = sum(1 for h in habits if (hc.state(h, td, s) or 0) >= 1)
         self.t_habits.set(f"{hd}/{len(habits)}" if habits else "—", "",
                           "good" if habits and hd == len(habits) else None)
@@ -322,7 +323,7 @@ class ShutdownPage(Page):
 
         h = self.c_hab
         h.clear()
-        open_h = [x for x in s.all("habits") if (hc.state(x, td, s) or 0) < 1 and not x.get("source")]
+        open_h = [x for x in hc.active(s, td) if (hc.state(x, td, s) or 0) < 1 and not x.get("source")]
         for x in open_h:
             h.add(habit_row(win, s, x, td))
         h.setVisible(bool(open_h))

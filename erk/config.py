@@ -44,8 +44,10 @@ DEFAULTS = {
     "nav_visible": True,
     "start_page": "today",
     "autostart": False,
+    "tray_on": True,                # pencere kapanınca sistem tepsisinde arka planda çalış
     "deadline_days": 14,            # "Yaklaşanlar" kaç gün ileriye baksın
     "sport_weekly_goal": 4,         # haftada kaç gün spor
+    "body_model": "athletic",       # 3B vücut modeli: athletic (başsız atletik) | classic (kaslı)
     "sport_break": {},              # spora ara: {"from", "until", "note"}
     "show_finance_on_today": True,
     "show_sport_on_today": True,
@@ -85,6 +87,8 @@ DEFAULTS = {
     "web_last_ok": None,
     "web_last_hash": "",
     "web_error": "",
+    "dev_mode": False,              # Shift+" ile açılır; açıkken " geliştirici konsolunu açar (console.py)
+    "console_history": [],
 }
 
 

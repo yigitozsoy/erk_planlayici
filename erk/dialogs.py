@@ -11,7 +11,7 @@ from .config import day_today
 from .components import button
 from .config import prefs, BASE_DIR, DATA_DIR
 from .i18n import t
-from .theme import theme, VARIANTS, variant_label, current_variant
+from .theme import theme, VARIANTS, variant_label, current_variant, STYLES, ui_style
 from .widgets import ThemedDialog, ToggleSwitch, Divider
 
 
@@ -241,6 +241,9 @@ class PrefsDialog(ThemedDialog):
         self.c_theme = _combo([(v, variant_label(v)) for v in VARIANTS], current_variant())
         self.c_theme.currentIndexChanged.connect(lambda: theme.apply(self.c_theme.currentData()))
         lay.addWidget(_row(t("theme"), self.c_theme))
+        c_style = _combo([(s, t("style_" + s)) for s in STYLES], ui_style())
+        c_style.currentIndexChanged.connect(lambda: (prefs.set("ui_style", c_style.currentData()), theme.apply()))
+        lay.addWidget(_row(t("ui_style"), c_style, t("ui_style_sub")))
         c_lang = _combo([("tr", "Türkçe"), ("en", "English")], prefs.get("language", "tr"))
         c_lang.currentIndexChanged.connect(lambda: prefs.set("language", c_lang.currentData()))
         lay.addWidget(_row(t("language"), c_lang, t("language_sub")))
@@ -252,6 +255,9 @@ class PrefsDialog(ThemedDialog):
         sw = ToggleSwitch(prefs.get("autostart", False))
         sw.toggled.connect(self._autostart)
         lay.addWidget(_row(t("autostart"), sw, t("autostart_sub") + ". " + t("desk_autostart_note")))
+        sw = ToggleSwitch(prefs.get("tray_on", True))
+        sw.toggled.connect(win.set_tray)
+        lay.addWidget(_row(t("pref_tray"), sw, t("pref_tray_sub")))
 
         # ============================================================ Bugün ve program
         category("pcat_today")
@@ -350,6 +356,12 @@ class PrefsDialog(ThemedDialog):
         sp.setFixedWidth(110)
         sp.valueChanged.connect(lambda v: prefs.set("sport_weekly_goal", int(v)))
         lay.addWidget(_row(t("weekly_goal"), sp))
+        from .body3d import available_models
+        models = available_models()
+        if len(models) > 1:
+            bm = _combo([(k, t("body_model_" + k)) for k in models], prefs.get("body_model", "athletic"))
+            bm.currentIndexChanged.connect(lambda: prefs.set("body_model", bm.currentData()))
+            lay.addWidget(_row(t("body_model"), bm))
         section(t("nutrition_goals"))
         for key, hi, step in (("kcal", 6000, 50), ("protein", 400, 5), ("carbs", 800, 5), ("fat", 300, 5)):
             sp = QSpinBox()

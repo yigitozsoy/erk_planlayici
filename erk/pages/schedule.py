@@ -1,10 +1,12 @@
 """Haftalık program: tekrar eden ders / iş / spor saatleri + o haftanın tarihli işleri (+ isteğe bağlı alışkanlıklar),
 gün gün. Her kayıt kendi kutusunda; önemli olanlar kırmızı."""
+import re
 from datetime import timedelta
 
 from PyQt6.QtCore import Qt, pyqtSignal, QEvent, QMimeData, QTimer, QPoint
 from PyQt6.QtGui import QDrag, QAction, QCursor
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QApplication, QMenu
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QApplication, QMenu,
+                             QScrollArea, QFrame)
 
 from ..config import day_today
 from ..components import Page, Card, ResponsiveRow, sub_label
@@ -13,7 +15,6 @@ from ..forms import edit_item, item_menu
 from ..i18n import t, WEEKDAYS_LONG, fmt_day_month, fmt_money
 from ..store import parse_date, week_start
 from ..widgets import IconButton
-from . import CAT_ICON
 
 
 def _span(a, b):
@@ -33,6 +34,8 @@ class Block(QWidget):
     drag_requested = pyqtSignal(object)    # Block
 
     def __init__(self, time, title, sub="", done=False, important=False, cat=None, kind=None):
+        """Sade kutu: saat satırı + başlık. Renk türü söyler (kategori ikonu yok); "(D212) Ders" başlığındaki derslik
+        kodu saat satırına geçer, sub (yer) yalnızca ipucunda."""
         super().__init__()
         self.drag_info = None      # (koleksiyon, kayıt, kaynak gün)
         self._press = None
@@ -41,29 +44,24 @@ class Block(QWidget):
             self.setProperty("kind", kind)      # theme.BLOCK_KINDS: renkli kutu
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
+        m = re.match(r"\(([^)]{1,8})\)\s*(.+)", title or "")
+        if m:
+            title = m.group(2)
+            time = "  ·  ".join(x for x in (time, m.group(1)) if x)
+        tip = [title] + ([cat and t("cat_" + cat)] if cat else []) + ([sub] if sub else [])
+        self.setToolTip(chr(10).join(x for x in tip if x))
         v = QVBoxLayout(self)
-        v.setContentsMargins(8, 6, 6, 7)
+        v.setContentsMargins(8, 5, 6, 6)
         v.setSpacing(1)
-        if time or cat:
-            top = QHBoxLayout()
-            top.setSpacing(4)
-            a = QLabel(time or "")
+        if time:
+            a = QLabel(time)
             a.setObjectName("BlockTimeImportant" if important else "RowSub")
-            top.addWidget(a, 1)
-            if cat:
-                ic = IconButton(CAT_ICON.get(cat, "person"), t("cat_" + cat), 18, 14,
-                                role="bad" if important else "text3")
-                ic.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-                top.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
-            v.addLayout(top)
+            v.addWidget(a)
         b = QLabel(title)
         b.setObjectName("RowTitleDone" if done else ("BlockTitleImportant" if important else "RowTitle"))
         b.setWordWrap(True)
         b.setTextFormat(Qt.TextFormat.PlainText)
         v.addWidget(b)
-        if sub:
-            c = sub_label(sub, wrap=True)
-            v.addWidget(c)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
@@ -87,11 +85,14 @@ class Block(QWidget):
 
 WEEKS = 2   # programda alt alta kaç hafta görünür
 KIND_OF_CAT = {"education": "lesson", "sport": "sport", "work": "meeting", "social": "meeting"}
+KINDS = ("lesson", "flow", "sport", "meeting")      # kayıttaki elle seçilen tür (routine.kind, formda "Tür")
 
 
-def kind_of(cat):
-    """Kutu rengi (theme.BLOCK_KINDS): ders / spor / toplantı-etkinlik; görevler her zaman "task"."""
-    return KIND_OF_CAT.get(cat)
+def kind_of(cat, item=None):
+    """Kutu rengi (theme.BLOCK_KINDS): kayıtta kind (ders / flow / antrenman / etkinlik) varsa o, yoksa kategoriden;
+    görevler her zaman "task"."""
+    k = (item or {}).get("kind")
+    return k if k in KINDS else KIND_OF_CAT.get(cat)
 
 
 class SchedulePage(Page):
@@ -132,10 +133,12 @@ class SchedulePage(Page):
                     th.addWidget(lb)
                     th.addStretch(1)
                     from ..theme import BLOCK_KINDS
-                    for k, hx in BLOCK_KINDS.items():
+                    for k in BLOCK_KINDS:
                         sw = QLabel()
                         sw.setFixedSize(10, 10)
-                        sw.setStyleSheet(f"background: {hx}; border-radius: 5px;")
+                        from ..theme import theme, block_color
+                        theme.bind(sw, lambda w, kk=k: w.setStyleSheet(
+                            f"background: {block_color(kk)}; border-radius: 5px;"))
                         kl = sub_label(t("bk_kind_" + k))
                         th.addWidget(sw)
                         th.addWidget(kl)
@@ -152,9 +155,22 @@ class SchedulePage(Page):
             c.layout().setContentsMargins(8, 10, 8, 10)
             c.title_lbl.setContentsMargins(6, 0, 0, 0)
             c.sub_lbl.setContentsMargins(6, 0, 0, 0)
-            c.body.setSpacing(6)
             c.body.setContentsMargins(0, 6, 0, 0)
-            c.body.addStretch(1)
+            # gün kartı sabit yükseklikte (_fit_height), kutular sığmazsa kartın İÇİNDE kayar: gün aşağı uzamaz
+            sa = QScrollArea()
+            sa.setWidgetResizable(True)
+            sa.setFrameShape(QFrame.Shape.NoFrame)
+            sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            sa.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            inner = QWidget()
+            lay = QVBoxLayout(inner)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.setSpacing(6)
+            lay.addStretch(1)
+            sa.setWidget(inner)
+            c.body.addWidget(sa, 1)
+            c.body = lay                 # Card.add / clear / empty artık kaydırılan iç düzene yazar
+            c.scroll = sa
             c.setMinimumHeight(180)      # boş günde de sağ tıklanacak yer olsun
             self.cols.append(c)
             self.row_w.add(c, 1)
@@ -297,6 +313,10 @@ class SchedulePage(Page):
         super().resizeEvent(e)
         self._fit_weeks()
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, self._fit_weeks)    # ilk yerleşimden sonra yükseklikleri yeniden hesapla
+
     def _fit_weeks(self):
         """Dar pencerede günler alt alta dizilir; iki hafta 14 uzun kart olmasın diye yalnızca ilk hafta görünür
         (öteki haftalara oklarla geçilir)."""
@@ -304,6 +324,23 @@ class SchedulePage(Page):
         for k in range(1, self.weeks):
             self.week_lbls[k].setVisible(not narrow)
             self.rows[k].setVisible(not narrow)
+        self._fit_height(narrow)
+
+    def _fit_height(self, narrow):
+        """Geniş pencerede iki hafta tek ekrana sığar: gün kartları eşit, sabit yükseklik alır (uzun gün kendi
+        içinde kayar). Darken (günler alt alta) kart içeriği kadar uzar, en fazla kaydırma alanının sınırı kadar."""
+        if narrow:
+            lo, hi = 180, 16777215
+        else:
+            host = self.content
+            y0 = self.rows[0].mapTo(host, QPoint(0, 0)).y()
+            gap = self.rows[1].mapTo(host, QPoint(0, 0)).y() - y0 - self.rows[0].height()
+            free = self.viewport().height() - y0 - gap - self.vbox.contentsMargins().bottom() - 2
+            lo = hi = max(220, free // self.weeks)
+        for c in self.cols:
+            if c.minimumHeight() != lo or c.maximumHeight() != hi:
+                c.setMinimumHeight(lo)
+                c.setMaximumHeight(hi)
 
     def _shift(self, d, reset=False):
         self.offset = 0 if reset else self.offset + d
@@ -345,7 +382,8 @@ class SchedulePage(Page):
         names = WEEKDAYS_LONG()
         courses = {c["id"]: c for c in s.all("courses")}
         from .. import habits_core as _hc
-        habits = [h for h in s.all("habits") if _hc.is_sport(h)] if show_habits else []
+        d0 = ws + timedelta(days=7 * self.weeks - 1)     # iki haftanın sonunda başlayan da görünsün
+        habits = [h for h in _hc.active(s, d0) if _hc.is_sport(h)] if show_habits else []
         for i, col in enumerate(self.cols):
             d = ws + timedelta(days=i)
             self.col_dates[i] = d
@@ -358,7 +396,7 @@ class SchedulePage(Page):
                 items.append((st or "99", Block(f"{st}–{en}" if st and en else st, r.get("title", ""),
                                                 (r.get("place") or "") if show_place else "",
                                                 important=bool(r.get("important")), cat=r.get("category"),
-                                                kind=kind_of(r.get("category"))),
+                                                kind=kind_of(r.get("category"), r)),
                               "routine", r, None))
             for tk in s.all("tasks"):
                 if parse_date(tk.get("due")) == d:
@@ -367,7 +405,8 @@ class SchedulePage(Page):
                                   Block(_span(tk.get("time"), tk.get("end")),
                                         ("☑ " if done else "☐ ") + tk.get("title", ""),
                                         done=done, important=tk.get("priority") == "high" and not done,
-                                        cat=tk.get("category"), kind="task"), "tasks", tk, None))
+                                        cat=tk.get("category"),
+                                        kind=tk.get("kind") if tk.get("kind") in KINDS else "task"), "tasks", tk, None))
             for ev in s.all("events"):
                 if parse_date(ev.get("date")) == d:
                     items.append((ev.get("time") or "99:80",

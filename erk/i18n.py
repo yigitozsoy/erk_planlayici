@@ -1,4 +1,5 @@
 """Türkçe / İngilizce metinler ve tarih / para biçimleri. t("anahtar", **biçim) ile kullanılır."""
+import math
 import json
 import os
 from datetime import date, datetime
@@ -99,13 +100,8 @@ def fmt_money(v, sign=False):
     except (TypeError, ValueError):
         f = 0.0
     cur = prefs.get("currency", "₺") or ""
-    body = fmt_num(abs(f), 2)
-    if "," in body and _tr():
-        a, b = body.split(",")
-        body = a + "," + b.ljust(2, "0")
-    elif "." in body and not _tr():
-        a, b = body.split(".")
-        body = a + "." + b.ljust(2, "0")
+    f = float(math.floor(abs(f) + 0.5)) * (1 if f >= 0 else -1)     # kuruş gösterilmez (kullanıcı istemedi)
+    body = fmt_num(abs(f), 0)
     pre = ("+" if f > 0 else "−" if f < 0 else "") if sign else ("−" if f < 0 else "")
     if cur in ("₺", "TL"):
         return f"{pre}{body} {cur}"
