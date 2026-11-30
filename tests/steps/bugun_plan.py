@@ -21,9 +21,12 @@ def _plan(ctx):
     win.maybe_plan()
     assert (win.current == "plan") == (datetime.now().hour < 12), win.current
     win.show_page("today")
+    shut_was = prefs.get("evening_shutdown", True)
+    prefs.set("evening_shutdown", False)    # akşam kapanışı daveti sabah davetini gizler: saatten bağımsız olsun
     win.refresh_all()   # gün dönümü gibi
     _pump(app)
     assert win.pages["today"].c_plan.isVisible(), "plan daveti görünmüyor"
+    prefs.set("evening_shutdown", shut_was)
 
     win.open_plan()
     _pump(app)
