@@ -446,27 +446,7 @@ class PlanPage(Page):
         self.c_flow.set_sub(t("plan_flow_sub_n", d=fmt_dur(free)) if free else t("plan_flow_full"))
 
     def _gap_menu(self, a, b, pos):
-        """Boş aralık: bugünün saatsiz işlerinden birini (ya da yeni bir görevi) bu saate koy."""
-        s, td = self.store, day_today()
-        m = QMenu(self)
-        head = QAction(f"{hhmm(a)}–{hhmm(b)} · {t('tl_free', d=fmt_dur(b - a))}", m)
-        head.setEnabled(False)
-        m.addAction(head)
-        m.addSeparator()
-        cands = [x for x in s.open_tasks() if not x.get("time")
-                 and (parse_date(x.get("due")) == td or not parse_date(x.get("due")))]
-        cands.sort(key=lambda x: (parse_date(x.get("due")) != td, x.get("focus") != td.isoformat()))
-        for tk in cands[:10]:
-            ac = QAction(("★ " if tk.get("focus") == td.isoformat() else "") + tk.get("title", ""), m)
-            ac.triggered.connect(lambda _=False, tid=tk["id"]: s.update("tasks", tid, due=td.isoformat(),
-                                                                       time=hhmm(a)))
-            m.addAction(ac)
-        if cands:
-            m.addSeparator()
-        ac = QAction(t("plan_gap_new"), m)
-        ac.triggered.connect(lambda: edit_item(self.win, "tasks", preset={"due": td.isoformat(), "time": hhmm(a)}))
-        m.addAction(ac)
-        m.exec(pos)
+        gap_menu(self, self.win, a, b, pos)
 
     # ============================================================ adım 3
     def _focus_candidates(self):
@@ -573,3 +553,27 @@ class PlanPage(Page):
         theme.icon(self.btn_next, "check" if last else "chevron_right", "button_fg", 18)
         self.btn_next.setLayoutDirection(Qt.LayoutDirection.LeftToRight if last else Qt.LayoutDirection.RightToLeft)
         [self._fill_carry, self._fill_today, self._fill_focus, self._fill_ready][self.step]()
+
+
+def gap_menu(parent, win, a, b, pos):
+    """Boş aralık: bugünün saatsiz işlerinden birini (ya da yeni bir görevi) bu saate koy."""
+    s, td = win.store, day_today()
+    m = QMenu(parent)
+    head = QAction(f"{hhmm(a)}–{hhmm(b)} · {t('tl_free', d=fmt_dur(b - a))}", m)
+    head.setEnabled(False)
+    m.addAction(head)
+    m.addSeparator()
+    cands = [x for x in s.open_tasks() if not x.get("time")
+             and (parse_date(x.get("due")) == td or not parse_date(x.get("due")))]
+    cands.sort(key=lambda x: (parse_date(x.get("due")) != td, x.get("focus") != td.isoformat()))
+    for tk in cands[:10]:
+        ac = QAction(("★ " if tk.get("focus") == td.isoformat() else "") + tk.get("title", ""), m)
+        ac.triggered.connect(lambda _=False, tid=tk["id"]: s.update("tasks", tid, due=td.isoformat(),
+                                                                   time=hhmm(a)))
+        m.addAction(ac)
+    if cands:
+        m.addSeparator()
+    ac = QAction(t("plan_gap_new"), m)
+    ac.triggered.connect(lambda: edit_item(win, "tasks", preset={"due": td.isoformat(), "time": hhmm(a)}))
+    m.addAction(ac)
+    m.exec(pos)

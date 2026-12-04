@@ -51,17 +51,91 @@ def _pages(ctx):
         assert win.stack.currentWidget() is win.pages[key]
 
 
-@step("Bugün: program, yapılacaklar, yaklaşanlar dolu")
+@step("Bugün: saat çizelgesi, saatsiz işler, yaklaşanlar dolu; başlıkta tek düğme")
 def _today(ctx):
     win, app = ctx["win"], ctx["app"]
     from erk.components import Row
     win.show_page("today")
     _pump(app)
     p = win.pages["today"]
-    assert p.c_prog.findChildren(Row), "program boş"
-    assert p.c_todo.findChildren(Row), "yapılacaklar boş"
+    assert p.tl.items, "saat çizelgesi boş"
+    assert p.side.findChildren(Row), "saatsiz işler boş"
     assert p.c_dead.findChildren(Row), "yaklaşanlar boş"
+    assert p.btn_plan.isVisibleTo(p) != p.btn_shut.isVisibleTo(p), "başlıkta tek düğme olmalı"
     assert "Test" in p.title_lbl.text()
+
+
+@step("Bugün düzeni: şimdi / sıradaki, odak işin hedefi, çakışan kutular yan yana, saate sürükle, yaklaşanlar hafta hafta")
+def _today_layout(ctx):
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    from erk.config import day_today
+    from erk.pages.today import goal_for
+    from erk.timeline import VTimeline
+    td = day_today()
+    p = win.pages["today"]
+    win.show_page("today")
+    _pump(app)
+    # odak işin hedefi: proje bağı önce, yoksa alanın 12 ay hedefi
+    g_year = store.add("goals", {"title": "TEST_YIL_HEDEFI", "area": "education", "horizon": "year"})
+    g_life = store.add("goals", {"title": "TEST_HAYAT", "area": "education", "horizon": "life"})
+    pr = store.add("projects", {"name": "TEST_PROJE", "category": "work"})
+    g_pr = store.add("goals", {"title": "TEST_PROJE_HEDEFI", "area": "career", "links": ["projects:" + pr["id"]]})
+    assert goal_for(store, {"category": "education"})[1]["id"] == g_year["id"]
+    assert goal_for(store, {"category": "work", "project": pr["id"]})[1]["id"] == g_pr["id"]
+    assert goal_for(store, {"category": "finance"}) == ("finance", None) or goal_for(store, {"category": "finance"})[0] == "finance"
+    tk = store.add("tasks", {"title": "TEST_ODAK", "category": "education", "due": td.isoformat(), "focus": td.isoformat()})
+    p.refresh()
+    assert any(x["id"] == tk["id"] for x in p.focus_tasks)
+    from PyQt6.QtWidgets import QPushButton
+    chips = [b.text() for b in p.strip.findChildren(QPushButton)]
+    assert any("TEST_YIL_HEDEFI" in c for c in chips), chips
+    for x in (g_year, g_life, g_pr):
+        store.delete("goals", x["id"])
+    store.delete("projects", pr["id"])
+    # çakışan kutular yan yana (iki sütun), ardışıklar tek sütun
+    tl = VTimeline()
+    tl.resize(400, 600)
+    a = dict(start=540, end=650, title="A")
+    b = dict(start=600, end=660, title="B")
+    c = dict(start=720, end=780, title="C")
+    tl.set_items([a, b, c], now=None)
+    assert tl.cols[id(a)] == (0, 2) and tl.cols[id(b)] == (1, 2) and tl.cols[id(c)] == (0, 1)
+    assert tl._rect(a).right() <= tl._rect(b).left() + 1
+    assert tl.gaps and tl.h0 == 8
+    # saate sürükle: saatsiz iş bırakılınca o saate yerleşir (süresi korunur)
+    p._dropped("tasks", tk["id"], 15 * 60)
+    _pump(app)
+    x = store.get("tasks", tk["id"])
+    assert x["time"] == "15:00" and x["due"] == td.isoformat() and not x.get("end")
+    store.update("tasks", tk["id"], time="10:00", end="11:30")
+    p._dropped("tasks", tk["id"], 16 * 60 + 15)
+    x = store.get("tasks", tk["id"])
+    assert (x["time"], x["end"]) == ("16:15", "17:45"), x
+    p.refresh()
+    assert any(bl["item"]["id"] == tk["id"] and bl["kind"] == "task" for bl in p.tl.items if bl["coll"] == "tasks")
+    store.delete("tasks", tk["id"])
+    # şimdi / sıradaki
+    p._blocks = [dict(start=600, end=660, title="Ders", sub=""), dict(start=700, end=760, title="Staj", sub="İş")]
+    p._fill_now(630)
+    assert p.now_title.text() == "Ders" and p.now_bar.value == 0.5 and "Staj" in p.next_title.text()
+    p._fill_now(680)
+    assert p.now_title.text() != "Ders" and p.next_title.isVisibleTo(p)
+    p._fill_now(800)
+    assert not p.next_title.isVisibleTo(p)
+    # yaklaşanlar: en fazla 5, "Tümü" açar
+    from erk.components import Row
+    for k in range(8):
+        store.add("tasks", {"title": f"TEST_YAKLASAN_{k}", "category": "personal",
+                            "due": (td + timedelta(days=1 + k)).isoformat()})
+    p.refresh()
+    n_short = len(p.c_dead.findChildren(Row))
+    assert n_short <= 5 and p.dead_more.isVisibleTo(p)
+    p._toggle_dead()
+    assert len(p.c_dead.findChildren(Row)) > n_short
+    p._toggle_dead()
+    for x in [x for x in store.all("tasks") if x["title"].startswith("TEST_YAKLASAN_")]:
+        store.delete("tasks", x["id"])
+    p.refresh()
 
 
 @step("web: anlık görüntü yalnızca gündem (hedef / not / ekonomi yok), kapalıyken gönderilmez")

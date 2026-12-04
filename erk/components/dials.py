@@ -1,10 +1,9 @@
-"""Bugün sayfasının halkaları: SegmentRing (beslenme makroları / bütçe grupları, dolulukla dolan renkli parçalar) ve
-WeekCycle (haftanın 7 günü halka parçası, işaretli günler dolar, tıkla = o günü işaretle). İkisi de değer değişince
-kısa bir animasyonla ilerler (QVariantAnimation, OutCubic); aynı değerle yenilemede yeniden oynamaz."""
-import math
+"""Bugün sayfasının göstergeleri: SegmentRing (beslenme makroları / bütçe grupları, dolulukla dolan renkli parçalar),
+Barbell (haftanın PLANLI antrenmanları bir halterin plakaları) ve MacroBars (makro çubukları). Değer değişince kısa
+bir animasyonla ilerler (QVariantAnimation, OutCubic); aynı değerle yenilemede yeniden oynamaz."""
 
 from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QPointF, QVariantAnimation, QEasingCurve
-from PyQt6.QtGui import QPainter, QPen, QFont, QColor, QConicalGradient, QBrush
+from PyQt6.QtGui import QPainter, QPen, QFont, QColor
 from PyQt6.QtWidgets import QWidget
 
 from ..theme import theme, qcolor
@@ -115,195 +114,263 @@ class SegmentRing(QWidget):
         _center_text(p, self.width(), self.height(), self.text, self.sub, self.text_div)
 
 
-class WeekCycle(QWidget):
-    """Haftanın 7 günü bir yörünge: Pazartesi tepede, saat yönünde 7 parça, dışta gün harfleri.
-    values[i] = 0 / 0.5 / 1: dolu gün parlayan yeşil (degrade + hale), yarım gün kesikli. İçte ince halka = haftalık
-    hedefe ilerleme (dolunca yeşil + tik). Açılışta bir "kuyruklu yıldız" tepeden bugüne döner, geçtiği günler yanar.
-    Tıklanan gün kısa bir nabızla kalınlaşıp oturur. Parçaya tıkla → day_clicked(i)."""
-    day_clicked = pyqtSignal(int)
+class Barbell(QWidget):
+    """Haftanın planlı antrenmanları bir halter: her seans bir plaka çifti, haftanın sırasıyla içten dışa (ilk seans
+    en içte ve en büyük). sessions = [{label, tip, value 0/0.5/1, state}] — state: done / half / next / missed / future.
+    Yapılan plaka dolu yeşil (yarım = alt yarısı dolu), sıradaki beyaz kesikli çerçeve, kaçırılan soluk kırmızı
+    çerçeve, ileridekiler soluk kesikli. extra > 0: plan dışı antrenman en uçta ince yarı saydam plaka.
+    Ortada büyük "2/3" (barın üstünde), altında sub / sub2 (ör. bu hafta kaldırılan toplam ağırlık).
+    Yeni dolan plakalar kolun ucundan kayarak yerine takılır. Plakaya tıkla → session_clicked(i); boş yere → clicked."""
+    session_clicked = pyqtSignal(int)
+    clicked = pyqtSignal()
 
-    GAP = 10.0     # parçalar arası derece
+    H = 150          # yükseklik
+    GAP = 104        # iki yaka arasındaki boşluk (ortadaki yazı)
+    HMAX, HMIN = 100, 46
 
-    def __init__(self, letters, size=118, thick=11, color="#4f9d74", parent=None, names=None):
+    def __init__(self, color="#45b36b", parent=None):
         super().__init__(parent)
-        self.setFixedSize(size, size)
-        self.letters = list(letters)[:7]
-        self.names = list(names or letters)[:7]
-        self.thick = thick
+        self.setFixedHeight(self.H)
+        self.setMinimumWidth(260)
         self.color = color
-        self.values = [0.0] * 7
-        self.today = -1
-        self.goal = 0
-        self.text, self.sub = "", ""
+        self.sessions = []
+        self.text, self.sub, self.sub2, self.extra = "", "", "", 0
         self._tip = ""
         self._key = None
-        self._k = 1.0            # açılış: kuyruklu yıldızın yolu (0 → bugün)
-        self._pulse = (-1, 1.0)  # tıklanan parça
+        self._prev = None        # önceki değerler (yeni dolan plakayı bulmak için)
+        self._fresh = set()      # kayarak takılacak plakalar
+        self._k = 1.0
         self._hover = -1
-        self._a = _anim(self, 1300, self._step)
-        self._b = _anim(self, 520, self._pstep)
-        self._b.setEasingCurve(QEasingCurve.Type.Linear)
+        self._a = _anim(self, 650, self._step)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         theme.bind(self, lambda w: w.update())
+
+    # -------------------------------------------------- veri
+    @property
+    def values(self):
+        return [float(s.get("value") or 0) for s in self.sessions]
+
+    def set(self, sessions, text, sub="", sub2="", extra=0):
+        self.sessions = list(sessions)
+        self.text, self.sub, self.sub2, self.extra = text, sub, sub2, extra
+        vals = self.values
+        key = (tuple(vals), tuple(s.get("state") for s in self.sessions), text, extra)
+        if key != self._key:
+            self._key = key
+            prev = self._prev
+            self._fresh = {i for i, v in enumerate(vals)
+                           if v > 0 and (prev is None or i >= len(prev) or prev[i] < v)}
+            self._prev = vals
+            self._a.stop()
+            if self._fresh and self.isVisible():
+                self._k = 0.0
+                self._a.start()
+            else:
+                self._k = 1.0
+        self.update()
+
+    def set_tip(self, text):
+        self._tip = text
+        self.setToolTip(text)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self._fresh and self._k < 1.0 and self._a.state() != QVariantAnimation.State.Running:
+            self._a.start()
 
     def _step(self, v):
         self._k = float(v)
         self.update()
 
-    def _pstep(self, v):
-        self._pulse = (self._pulse[0], float(v))
-        self.update()
-
-    def set(self, values, today, text, sub="", goal=0):
-        key = (tuple(values), today, text, sub, goal)
-        old = list(self.values)
-        self.values, self.today, self.text, self.sub = [float(x or 0) for x in values][:7], today, text, sub
-        self.goal = goal or 0
-        if key != self._key:
-            first = self._key is None
-            self._key = key
-            changed = [i for i in range(7) if old[i] != self.values[i]]
-            if not first and len(changed) == 1:          # tek gün değişti (tıklama): yalnızca o parça nabız atar
-                self._pulse = (changed[0], 0.0)
-                self._b.stop()
-                self._b.start()
-            elif self.isVisible():
-                self.replay()
-        self.update()
-
-    def replay(self):
-        self._a.stop()
-        self._k = 0.0
-        self._a.start()
-
-    def set_tip(self, text):
-        self._tip = text
-        if self._hover < 0:
-            self.setToolTip(text)
-
-    def _geom(self):
-        m = 17                     # dışta harflere yer
-        return QRectF(m, m, self.width() - 2 * m, self.height() - 2 * m), self.thick
+    # -------------------------------------------------- geometri
+    def _plates(self):
+        """[(i, QRectF sol, QRectF sağ)] + ek plaka (sol, sağ) ya da None."""
+        n = len(self.sessions)
+        cx, cy = self.width() / 2, 78.0
+        g = self.GAP / 2 + 8          # yakanın dış yüzü
+        w = 18.0 if n <= 3 else max(9.0, 18.0 - (n - 3) * 2.2)
+        step = min(16.0, (self.HMAX - self.HMIN) / max(1, n - 1)) if n > 1 else 0.0
+        out, x = [], g + 2
+        for i in range(n):
+            h = self.HMAX - i * step
+            out.append((i, QRectF(cx - x - w, cy - h / 2, w, h), QRectF(cx + x, cy - h / 2, w, h)))
+            x += w + 3
+        ext = None
+        if self.extra:
+            ext = (QRectF(cx - x - 8, cy - 20, 8, 40), QRectF(cx + x, cy - 20, 8, 40))
+            x += 11
+        return out, ext, x
 
     def _index_at(self, pt):
-        c = QPointF(self.width() / 2, self.height() / 2)
-        dx, dy = pt.x() - c.x(), pt.y() - c.y()
-        rr = math.hypot(dx, dy)
-        r, w = self._geom()
-        if not (r.width() / 2 - w - 6 <= rr <= self.width() / 2):
-            return -1
-        ang = (math.degrees(math.atan2(dx, -dy)) + 360) % 360     # tepeden saat yönünde
-        return int(ang // (360 / 7)) % 7
+        plates, _e, _x = self._plates()
+        for i, a, b in plates:
+            if a.adjusted(-2, -2, 2, 2).contains(pt) or b.adjusted(-2, -2, 2, 2).contains(pt):
+                return i
+        return -1
 
+    # -------------------------------------------------- fare
     def mouseMoveEvent(self, e):
         i = self._index_at(e.position())
         if i != self._hover:
             self._hover = i
-            if i >= 0:
-                v = self.values[i]
-                self.setToolTip(f"{self.names[i]}  " + ("✓" if v >= 1 else "½" if v > 0 else "·"))
-            else:
-                self.setToolTip(self._tip)
+            self.setToolTip(self.sessions[i].get("tip", "") if i >= 0 else self._tip)
             self.update()
 
     def leaveEvent(self, e):
         self._hover = -1
-        self.setToolTip(self._tip)
         self.update()
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton:
-            i = self._index_at(e.position())
-            if i >= 0:
-                self.day_clicked.emit(i)
+        if e.button() != Qt.MouseButton.LeftButton:
+            return
+        i = self._index_at(e.position())
+        if i >= 0:
+            self.session_clicked.emit(i)
+        elif self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+
+    # -------------------------------------------------- çizim
+    def _plate(self, p, r, s, hov, slide):
+        st = s.get("state")
+        v = float(s.get("value") or 0)
+        col = QColor(self.color)
+        if hov:
+            col = col.lighter(118)
+        if slide:
+            r = r.translated(slide, 0)
+        p.setPen(Qt.PenStyle.NoPen)
+        if v >= 1:
+            p.setBrush(col)
+            p.drawRoundedRect(r, 3, 3)
+        elif v > 0:                              # yarım: alt yarısı dolu
+            p.setBrush(col)
+            p.save()
+            p.setClipRect(QRectF(r.left() - 1, r.center().y(), r.width() + 2, r.height()))
+            p.drawRoundedRect(r, 3, 3)
+            p.restore()
+            pen = QPen(col, 1.5)
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(0.75, 0.75, -0.75, -0.75), 3, 3)
+        else:
+            if st == "next":
+                pen = QPen(qcolor("text"), 1.5, Qt.PenStyle.DashLine)
+            elif st == "missed":
+                c = qcolor("bad")
+                c.setAlpha(150)
+                pen = QPen(c, 1.5)
+            else:
+                pen = QPen(qcolor("text3"), 1.2, Qt.PenStyle.DashLine)
+            if hov:
+                pen.setColor(qcolor("text"))
+            p.setPen(pen)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r.adjusted(0.75, 0.75, -0.75, -0.75), 3, 3)
+            return
+        hub = QColor(0, 0, 0, 56)                # ortadaki delik çizgisi
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(hub)
+        p.drawRect(QRectF(r.center().x() - 1, r.top(), 2, r.height()))
 
     def paintEvent(self, e):
-        from ..theme import is_dark
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r, w = self._geom()
-        cx, cy = self.width() / 2, self.height() / 2
-        step = 360 / 7
-        base = QColor(self.color)
-        bright = QColor(base).lighter(135)
-        dark = is_dark()
-        target = (self.today + 0.5) * step if self.today >= 0 else 360.0
-        comet = target * self._k
-        grad = QConicalGradient(QPointF(cx, cy), 90)
-        grad.setColorAt(0.0, bright)
-        grad.setColorAt(0.5, base)
-        grad.setColorAt(1.0, bright)
-        for i in range(7):
-            a0 = 90 - i * step - self.GAP / 2           # Qt: 0° = saat 3, artı = saat yönünün tersi
-            seg = step - self.GAP
-            track = QColor(qcolor("track"))
-            if i == self._hover:
-                track = QColor(qcolor("text3"))
-                track.setAlphaF(0.5)
-            elif self.today >= 0 and i > self.today:
-                track.setAlphaF(0.55)                    # gelecek günler daha soluk
-            p.setPen(QPen(track, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
-            p.drawArc(r, int(a0 * 16), int(-seg * 16))
-            v = self.values[i]
-            k = 1.0 if self._k >= 1 else max(0.0, min(1.0, (comet - i * step - self.GAP / 2) / seg))
-            ww = w
-            if self._pulse[0] == i and self._pulse[1] < 1:
-                k = min(1.0, self._pulse[1] * 1.8)
-                ww = w * (1 + 0.45 * math.sin(math.pi * self._pulse[1]))
-            if v > 0 and k > 0:
-                if v >= 1:
-                    halo = QColor(base)
-                    halo.setAlphaF(0.22 if dark else 0.15)
-                    p.setPen(QPen(halo, ww + 7, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
-                    p.drawArc(r, int(a0 * 16), int(-seg * k * 16))
-                    pen = QPen(QBrush(grad), ww, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap)
-                else:
-                    pen = QPen(base, ww, Qt.PenStyle.CustomDashLine, Qt.PenCapStyle.FlatCap)
-                    pen.setDashPattern([0.35, 0.25])
-                p.setPen(pen)
-                p.drawArc(r, int(a0 * 16), int(-seg * k * 16))
-            # gün harfi: yapılan gün yeşil kalın, bugün beyaz kalın
-            mid = math.radians(i * step + step / 2)
-            rad = self.width() / 2 - 7
-            lx, ly = cx + rad * math.sin(mid), cy - rad * math.cos(mid)
-            f = QFont(self.font())
-            f.setPointSizeF(7.5)
-            f.setWeight(QFont.Weight.Bold if (i == self.today or v >= 1) else QFont.Weight.Normal)
-            p.setFont(f)
-            p.setPen(bright if v >= 1 else qcolor("text") if i == self.today else qcolor("text3"))
-            p.drawText(QRectF(lx - 8, ly - 7, 16, 14), Qt.AlignmentFlag.AlignCenter,
-                       self.letters[i] if i < len(self.letters) else "")
-        # kuyruklu yıldız (yalnızca açılışta): parlak baş + sönen kuyruk
-        rr = r.width() / 2
-        if self._k < 1:
+        W = self.width()
+        cx, cy = W / 2, 78.0
+        plates, ext, reach = self._plates()
+        steel, sleeve, collar = qcolor("surface_hover"), qcolor("text3"), qcolor("text2")
+        g = self.GAP / 2
+        sl = max(reach + 16, g + 60)              # kolun dış ucu (merkezden)
+        sl = min(sl, W / 2 - 4)
+        p.setPen(Qt.PenStyle.NoPen)
+        # bar (ortası ince, tırtıllı) + kollar + yakalar
+        p.setBrush(steel)
+        p.drawRoundedRect(QRectF(cx - g, cy - 3, 2 * g, 6), 2, 2)
+        k = QColor(steel).darker(130)
+        p.setBrush(k)
+        for dx in (-34, -28, 27, 33):
+            p.drawRect(QRectF(cx + dx, cy - 3, 1, 6))
+        c = QColor(sleeve)
+        c.setAlpha(150)
+        p.setBrush(c)
+        p.drawRoundedRect(QRectF(cx - sl, cy - 6, sl - g, 12), 2, 2)
+        p.drawRoundedRect(QRectF(cx + g, cy - 6, sl - g, 12), 2, 2)
+        p.setBrush(collar)
+        p.drawRoundedRect(QRectF(cx - g - 6, cy - 14, 6, 28), 1.5, 1.5)
+        p.drawRoundedRect(QRectF(cx + g, cy - 14, 6, 28), 1.5, 1.5)
+        # plakalar (yeni dolanlar dıştan kayarak gelir)
+        for i, a, b in plates:
+            s = self.sessions[i]
+            slide = (1.0 - self._k) * 46 if i in self._fresh else 0.0
+            self._plate(p, a, s, i == self._hover, -slide)
+            self._plate(p, b, s, i == self._hover, slide)
+        if ext:
+            col = QColor(self.color)
+            col.setAlpha(115)
             p.setPen(Qt.PenStyle.NoPen)
-            for j in range(10):
-                ang = comet - j * 4.0
-                if ang < 0:
-                    break
-                c = QColor(qcolor("text"))
-                c.setAlphaF(max(0.0, 0.95 - j * 0.1))
-                p.setBrush(c)
-                d = 3.4 if j == 0 else max(0.8, 2.8 - j * 0.22)
-                a = math.radians(ang)
-                p.drawEllipse(QPointF(cx + rr * math.sin(a), cy - rr * math.cos(a)), d, d)
-        # iç halka: haftalık hedefe ilerleme
-        n = sum(1.0 if v >= 1 else v for v in self.values)
-        done = bool(self.goal) and n >= self.goal
-        if self.goal:
-            ir = r.adjusted(w / 2 + 6, w / 2 + 6, -w / 2 - 6, -w / 2 - 6)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(qcolor("track"), 2.5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            p.drawArc(ir, 0, 360 * 16)
-            frac = min(1.0, n / self.goal) * min(1.0, self._k * 1.3)
+            p.setBrush(col)
+            for r in ext:
+                p.drawRoundedRect(r, 2, 2)
+        # yazılar
+        f = QFont(p.font())
+        f.setPixelSize(28)
+        f.setWeight(QFont.Weight.DemiBold)
+        p.setFont(f)
+        p.setPen(qcolor("text"))
+        p.drawText(QRectF(cx - g, 22, 2 * g, 44), Qt.AlignmentFlag.AlignCenter, self.text)
+        f.setPixelSize(11)
+        f.setWeight(QFont.Weight.Normal)
+        p.setFont(f)
+        if self.sub:
+            p.setPen(qcolor("text2"))
+            p.drawText(QRectF(cx - g - 30, 92, 2 * g + 60, 16), Qt.AlignmentFlag.AlignCenter, self.sub)
+        if self.sub2:
+            p.setPen(qcolor("text3"))
+            p.drawText(QRectF(cx - g - 30, 108, 2 * g + 60, 16), Qt.AlignmentFlag.AlignCenter, self.sub2)
+        p.end()
+
+
+class MacroBars(QWidget):
+    """Makro satırları: ad · "142 / 160 g" ve altında ince renkli çubuk. rows = [(ad, değer, hedef, renk)]."""
+
+    ROW = 34
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.rows = []
+        theme.bind(self, lambda w: w.update())
+
+    def set(self, rows):
+        self.rows = list(rows)
+        self.setFixedHeight(self.ROW * len(self.rows))
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        f = QFont(p.font())
+        f.setPixelSize(12)
+        p.setFont(f)
+        W = self.width()
+        for k, (name, v, goal, col) in enumerate(self.rows):
+            y = k * self.ROW
+            p.setPen(qcolor("text"))
+            p.drawText(QRectF(0, y, W, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name)
+            p.setPen(qcolor("text2"))
+            txt = f"{int(round(v))} / {int(round(goal))} g" if goal else f"{int(round(v))} g"
+            p.drawText(QRectF(0, y, W, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, txt)
+            r = QRectF(0, y + 22, W, 4)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(qcolor("track"))
+            p.drawRoundedRect(r, 2, 2)
+            frac = min(1.0, v / goal) if goal else 0.0
             if frac > 0:
-                p.setPen(QPen(bright if done else qcolor("text2"), 2.5, Qt.PenStyle.SolidLine,
-                              Qt.PenCapStyle.RoundCap))
-                p.drawArc(ir, 90 * 16, int(-frac * 360 * 16))
-        _center_text(p, self.width(), self.height(), self.text, self.sub, big_div=7.4)
-        if done and self._k >= 1:      # hedef tamam: sayının üstünde küçük tik
-            p.setPen(QPen(bright, 2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            y = cy - self.height() * 0.24
-            p.drawLine(QPointF(cx - 4, y), QPointF(cx - 1, y + 3))
-            p.drawLine(QPointF(cx - 1, y + 3), QPointF(cx + 5, y - 3))
+                p.setBrush(QColor(col))
+                p.drawRoundedRect(QRectF(0, y + 22, max(4.0, W * frac), 4), 2, 2)
+            if goal and v > goal * 1.05:           # hedef aşıldı: sağ uçta kırmızı nokta
+                p.setBrush(qcolor("bad"))
+                p.drawEllipse(QPointF(W - 2, y + 24), 2.5, 2.5)
+        p.end()
+
+

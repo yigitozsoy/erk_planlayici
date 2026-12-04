@@ -153,8 +153,6 @@ class SchedulePage(Page):
             c.installEventFilter(self)
             c.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             c.layout().setContentsMargins(8, 10, 8, 10)
-            c.title_lbl.setContentsMargins(6, 0, 0, 0)
-            c.sub_lbl.setContentsMargins(6, 0, 0, 0)
             c.body.setContentsMargins(0, 6, 0, 0)
             # gün kartı sabit yükseklikte (_fit_height), kutular sığmazsa kartın İÇİNDE kayar: gün aşağı uzamaz
             sa = QScrollArea()

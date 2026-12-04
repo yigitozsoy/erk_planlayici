@@ -123,26 +123,59 @@ def _today_dials(ctx):
     # beslenme halkası: makro kalorileri parça, kaloriyle dolar
     store.add("meals", {"date": td.isoformat(), "name": "test öğün", "kcal": 600, "protein": 50, "carbs": 60, "fat": 15})
     pg.refresh()
-    assert pg.d_food.text and len(pg.d_food.parts) == 3 and sum(f for f, _c in pg.d_food.parts) > 0
+    assert pg.d_food.text.startswith("%") and len(pg.d_food.parts) == 3 and sum(f for f, _c in pg.d_food.parts) > 0
+    assert len(pg.macros.rows) == 3 and pg.macros.rows[0][1] >= 50
     # antrenman döngüsü: bugüne tıkla → spor alışkanlığı işaretlenir, bir daha → yarım
     h = pg._sport_habit
     if h is None:
         h = store.add("habits", {"name": "Antrenman testi", "category": "sport", "goal": 3})
         pg.refresh()
         h = pg._sport_habit
-    assert h is not None and len(pg.d_sport.values) == 7
+    assert h is not None
+    # döngü = bu haftanın programdaki spor günleri (7 gün dilimi değil): bugüne + yarına spor saati koy
+    ws = td - timedelta(days=td.weekday())
+    extra_days = sorted({td.weekday(), min(6, td.weekday() + 1)})
+    rt = store.add("routine", {"title": "Antrenman testi", "category": "sport", "days": extra_days, "start": "07:00"})
+    pg.refresh()
+    planned = [ws + timedelta(days=i) for i in range(7)
+               if any(pg._is_sport_routine(r) for r in store.routine_for(ws + timedelta(days=i)))]
+    assert pg._sport_dates == planned and len(pg.d_sport.sessions) == len(planned)
+    assert all(s["label"] for s in pg.d_sport.sessions) and pg.d_sport.text.endswith(f"/{len(planned)}")
+    i = pg._sport_dates.index(td)
+    assert pg.d_sport.sessions[i]["tip"]
     before = hc.state(store.get("habits", h["id"]), td, store) or 0
-    pg.d_sport.day_clicked.emit(td.weekday())
+    pg.d_sport.session_clicked.emit(i)
     _pump(app)
     after = hc.state(store.get("habits", h["id"]), td, store) or 0
     assert after != before
     pg.refresh()
-    assert pg.d_sport.values[td.weekday()] == (1.0 if td in store.sport_days(td, td) else after)
-    # gelecekteki güne tıklama bir şey yapmaz
-    if td.weekday() < 6:
+    i = pg._sport_dates.index(td)
+    assert pg.d_sport.values[i] == (1.0 if td in store.sport_days(td, td) else after)
+    # çipler seans başına bir tane; çipe tıklamak da işaretler
+    from PyQt6.QtWidgets import QPushButton as _QB
+    chips = [b for b in pg.chips_w.findChildren(_QB)]
+    assert len(chips) == len([x for x in pg.d_sport.sessions if x["label"]])
+    # plakaya tıklama: ortadaki plakanın konumu session_clicked yayar
+    plates, _e, _x = pg.d_sport._plates()
+    assert len(plates) == len(pg.d_sport.sessions) and pg.d_sport._index_at(plates[i][2].center()) == i
+    # kaldırılan ağırlık: bu haftanın setleri (tekrar × kilo)
+    from erk.pages.today import tonnage, fmt_weight
+    wk = store.add("workouts", {"date": td.isoformat(), "kind": "gym",
+                                "exercises": [{"name": "Squat", "sets": [{"r": 5, "w": 100}, {"r": 5, "w": "100"}]}]})
+    assert tonnage(store, td, td) >= 1000 and fmt_weight(1000) == "1 t" and fmt_weight(850) == "850 kg"
+    pg.refresh()
+    assert "kaldırdın" in pg.d_sport.sub, pg.d_sport.sub
+    store.delete("workouts", wk["id"])
+    # gelecekteki seansa tıklama bir şey yapmaz
+    fut = [k for k, d in enumerate(pg._sport_dates) if d > td]
+    if fut:
         st = dict(store.get("habits", h["id"]))
-        pg.d_sport.day_clicked.emit(td.weekday() + 1)
+        pg.d_sport.session_clicked.emit(fut[0])
         assert store.get("habits", h["id"]).get("days") == st.get("days")
+        assert pg.d_sport.sessions[fut[0]]["state"] in ("next", "future")
+    store.delete("routine", rt["id"])
+    pg.refresh()
+    assert td not in pg._sport_dates or any(pg._is_sport_routine(r) for r in store.routine_for(td))
     store.delete("habits", later["id"])
     # para halkası Bugün'de yok, Ekonomi > Bütçe kartında
     assert not hasattr(pg, "d_money")
@@ -154,7 +187,7 @@ def _today_dials(ctx):
     win.show_page("today")
 
 
-step("Bugün halkaları: beslenme (makro parçaları), antrenman döngüsü (tıkla = işaretle); para Ekonomi'de; ileri tarihli alışkanlık gizli")(
+step("Bugün göstergeleri: beslenme (halka + makro çubukları), antrenman halteri (planlı seanslar plaka, tıkla = işaretle, kaldırılan ağırlık); para Ekonomi'de; ileri tarihli alışkanlık gizli")(
     _today_dials)
 
 
@@ -460,6 +493,46 @@ def _day_menu(ctx):
     assert r["id"] in [x["id"] for x in store.routine_for(d)]
     assert r["id"] not in [x["id"] for x in store.routine_for(d + timedelta(days=7))]
     store.delete("routine", r["id"])
+    _pump(app)
+
+
+@step("program yıl dönümü: 28 Ara haftasında gün etiketleri 28..31, 1..3; ElideLabel kenar boşluğuna taşmaz")
+def _year_turn(ctx):
+    win, app = ctx["win"], ctx["app"]
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtGui import QImage
+    from PyQt6.QtWidgets import QWidget
+    from erk.components import ElideLabel
+    from erk.config import day_today
+    from erk.i18n import fmt_day_month
+    from erk.store import week_start
+    page = win.pages["schedule"]
+    win.show_page("schedule")
+    _pump(app)
+    target = date(2026, 12, 28)                  # ISO 53. hafta, Pazartesi
+    n = (target - week_start(day_today())).days // 7
+    page._shift(0, reset=True)
+    for _ in range(abs(n)):                      # oklarla git (etiketler her adımda yeniden yazılır)
+        (page.btn_next if n > 0 else page.btn_prev).click()
+        _pump(app, 1)
+    want = [fmt_day_month(target + timedelta(days=i)) for i in range(7)]
+    got = [c.sub_lbl.text().split("  ·  ")[0] for c in page.cols[:7]]
+    assert got == want, got
+    assert [x.split()[0] for x in got] == ["28", "29", "30", "31", "1", "2", "3"], got
+    assert "53" in page.week_lbls[0].text() and page.col_dates[4] == date(2027, 1, 1)
+    # kök neden: ElideLabel rect()'e çiziyordu, QLabel.setText yalnızca contentsRect'i yeniler → kenar boşluğundaki
+    # rakam bayat kalıyordu ("28 Ara" → "78 Ara"). Artık yazı contentsRect içinde.
+    lb = ElideLabel("28 Ara")
+    lb.setContentsMargins(8, 0, 0, 0)
+    lb.resize(120, 20)
+    img = QImage(lb.size(), QImage.Format.Format_ARGB32)
+    img.fill(Qt.GlobalColor.transparent)
+    lb.render(img, flags=QWidget.RenderFlag.DrawChildren)
+    alpha = lambda x0, x1: any(img.pixelColor(x, y).alpha() for x in range(x0, x1) for y in range(img.height()))  # noqa: E731
+    assert alpha(8, 120), "yazı çizilmedi"
+    assert not alpha(0, 8), "ElideLabel kenar boşluğuna çiziyor (bayat yazı kalır)"
+    lb.deleteLater()
+    page._shift(0, reset=True)
     _pump(app)
 
 

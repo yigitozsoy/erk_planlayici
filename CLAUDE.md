@@ -1,3 +1,7 @@
+> **Ortak hafıza:** Çalışma tarzı, tasarım zevki ve iş akışı kuralları `C:\Users\yigit\Documents\bilig\AGENTS.md` dosyasında (tek kaynak, tüm hesaplar ve Gemini için).
+> İşe başlarken onu ve `C:\Users\yigit\Documents\bilig\20 Projeler\Uygulamalar\erk\DEVIR.md` dosyasını oku; kullanıcı "devret" deyince DEVIR.md'nin en üstüne kayıt ekle.
+> Uygulamalar `C:\Users\yigit\OneDrive\Desktop\apps\<ad>` altında.
+
 # erk — Claude için proje notları
 
 **erk**, Yiğit'in kişisel gösterge paneli. Uygulama ailesinin adı **tamga** (hep küçük harf):
@@ -6,7 +10,7 @@ kamug = oynatıcı, yazıt = toplantı tahtası + ekran alıntısı, erk = dashb
 çıkan kısa eğik kol), `packaging/make_logo.py` üretir (`--site` ile telefon sayfasının simgeleri de). Sabah açınca
 günün planı hazır olsun diye yapıldı. Repo klasörü `Desktop\erk`, GitHub deposu `erk_planlayici`.
 Geliştiriciyle çalışma tarzı, tasarım zevki ve iş akışı kuralları **gamma (kamug) ile aynı**:
-`C:\Users\yigit\OneDrive\Desktop\gamma\CLAUDE.md` bölüm 2'yi oku (Türkçe yaz, makul varsayılanla ilerle,
+`C:\Users\yigit\Documents\bilig\AGENTS.md` dosyasını oku (Türkçe yaz, makul varsayılanla ilerle,
 gri vurgu / AMOLED siyah, mor yok, YouTube görünümü, önce çalıştırıp doğrula, commit yalnızca istenince).
 
 ## Çalıştırma / test
@@ -76,10 +80,27 @@ erk/
                   day_set(h.days) değil. source "workout" = antrenman girilen gün tam ("Spora git" şablonu; varsa
                   Spor sayfasındaki seri kutusu hc.auto_source'un serisini gösterir). Bugün sayfasında
                   "Alışkanlıklar" kartı (habits.habit_row, prefs show_habits_on_today).
-                  Kartın üstünde iki halka (components/dials.py): SegmentRing beslenme (kaloriyle dolar; protein kırmızı,
-                  karbonhidrat yeşil, yağ sarı), WeekCycle antrenman (7 gün parçası, degrade + hale, yarım gün kesikli,
-                  içte haftalık hedef halkası, açılışta tepeden bugüne dönen kuyruklu yıldız; tıkla = spor alışkanlığını
-                  hc.cycle, o alışkanlığın satırı listede çıkmaz). Para halkası Bugün'de YOK (kullanıcı istemedi):
+                  Bugün düzeni (3.5, kullanıcı HTML taslağını onayladı: build/taslak/bugun.html): üstte şerit (solda şimdi /
+                  sıradaki blok + kalan süre, dakikada bir ilerler; sağda bugünün odağı = task.focus işleri, her birinde
+                  hizmet ettiği hedef çipi: today.goal_for → projeye bağlı hedef, yoksa alanın önce "year" ufuklu hedefi),
+                  altında today.Columns: solda Gün kartı (timeline.VTimeline dikey saat çizelgesi: kutular theme.block_color
+                  ile, çakışanlar yan yana, boş saate tıkla = plan.gap_menu, görev satırını saate sürükle = o saate yazar;
+                  yanında TÜM GÜN / SAATSİZ / GECİKEN / TARİHSİZ, odak işler tekrar etmez) + Yaklaşanlar (hafta hafta, ilk 5,
+                  "Tümü (n)") + sabit notlar; sağda Antrenman, Beslenme, Alışkanlıklar, ay takvimi, Şu an, Özet (para;
+                  prefs show_finance_on_today, varsayılan kapalı). Başlıkta tek düğme: gündüz Günü planla, akşam Günü kapat
+                  ("Görev ekle" yok, üst çubuktaki + var). Ayrı Yapılacaklar / Bugünün programı kartı yok.
+                  Antrenman kartı = dials.Barbell (halter; SessionLoop döngüsü kaldırıldı — kullanıcı "çok kötü" dedi, 7 gün
+                  dilimi de "dandik"): bu haftanın programdaki spor saatleri (routine category/kind "sport" ya da başlık
+                  "Antrenman…", gün başına bir seans; today._fill_sport) her biri bir plaka çifti, içten dışa haftanın
+                  sırasıyla (ilk seans en büyük). Yapılan (antrenman girilmiş ya da spor alışkanlığı işaretli) plaka yeşil
+                  dolu, yarım = alt yarısı, sıradaki beyaz kesikli, kaçırılan soluk kırmızı, ileridekiler soluk kesikli;
+                  yeni dolan plaka kolun ucundan kayarak takılır. Ortada "2/3", altında today.tonnage (bu hafta tekrar ×
+                  kilo, "8,6 t kaldırdın") + geçen hafta; plan dışı antrenman en uçta ince plaka + "+1 plan dışı". Altında
+                  seans çipleri (gün · program adı, küçük plaka ikonu). Plan yoksa spor alışkanlığının haftalık hedefi
+                  kadar adsız plaka, o da yoksa boş bar "plan yok" (tıkla = Program). Plakaya / çipe tıkla = o günün spor
+                  alışkanlığını hc.cycle (ileri tarih yok sayılır), o alışkanlığın satırı listede çıkmaz. Beslenme kartı:
+                  küçük SegmentRing ("%95"; protein kırmızı, karbonhidrat yeşil, yağ sarı) + dials.MacroBars (hedefe göre
+                  çubuk). Telefon sayfası (erk/index.html) bu düzene geçirilmedi. Para halkası Bugün'de YOK (kullanıcı istemedi):
                   Ekonomi > Bütçe kartının üstünde (ayın harcaması, grup renkleri). Değer değişince animasyon.
                   Para kuruşsuz gösterilir (i18n.fmt_money yuvarlar). Bugün'deki Yapılacaklar'da yazı alanı yok (+ ile
                   eklenir); yer tutucularda örnek verme ("ör. ..." kullanıcı istemedi). İleri başlangıçlı alışkanlık (start > bugün, ör. NoFap

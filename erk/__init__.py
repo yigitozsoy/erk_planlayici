@@ -1,6 +1,6 @@
 """erk — kişisel gösterge paneli: bugün, program, alışkanlıklar, eğitim, iş, spor, sosyal hayat, ekonomi, notlar
 (tamga ailesi)."""
-__version__ = "3.4.1"
+__version__ = "3.5.0"
 __author__ = "Yiğit Özsoy"
 APP_NAME = "erk"
 REPO_URL = "https://github.com/yigitozsoy/erk_planlayici"

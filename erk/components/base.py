@@ -140,12 +140,19 @@ class ElideLabel(QLabel):
         return sh.__class__(20, sh.height())
 
     def paintEvent(self, e):
+        # contentsRect içine çiz: QLabel.setText yalnızca contentsRect'i yeniden çizdirir; kenar boşluğuna taşan
+        # eski yazı silinmez (programda "28 Ara" → "78 Ara" gibi bayat rakamlar kalıyordu)
         p = QPainter(self)
         fm = self.fontMetrics()
-        txt = fm.elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        r = self.contentsRect()
+        txt = fm.elidedText(self.text(), Qt.TextElideMode.ElideRight, r.width())
         self.setToolTip(self.text() if txt != self.text() else "")
         p.setPen(self.palette().color(self.foregroundRole()))
-        p.drawText(self.rect(), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), txt)
+        p.drawText(r, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), txt)
+
+    def setText(self, text):
+        super().setText(text)
+        self.update()          # tüm alanı yeniden çiz (yalnızca contentsRect değil)
 
 
 # ============================================================ kart

@@ -49,7 +49,7 @@ DEFAULTS = {
     "sport_weekly_goal": 4,         # haftada kaç gün spor
     "body_model": "athletic",       # 3B vücut modeli: athletic (başsız atletik) | classic (kaslı)
     "sport_break": {},              # spora ara: {"from", "until", "note"}
-    "show_finance_on_today": True,
+    "show_finance_on_today": False,
     "show_sport_on_today": True,
     "window_geometry": None,
     # masaüstü widget'ı

@@ -99,9 +99,11 @@ def _plan(ctx):
     assert store.day(td).get("planned_at")
     today = win.pages["today"]
     assert not today.c_plan.isVisible()
-    assert "Raporu bitir" in today.sub_lbl.text()
-    titles = [r.title_lbl.text() for r in today.c_todo.findChildren(Row)]
-    assert set(titles[:3]) == {x["title"] for x in foc}, titles
+    assert "Raporu bitir" in today.intent_lbl.text()
+    # odak işler üst şeritte (hedef çipiyle), Gün kartının yan listesinde tekrar etmez
+    assert {x["title"] for x in today.focus_tasks} == {x["title"] for x in foc}
+    side = [r.title_lbl.text() for r in today.side.findChildren(Row)]
+    assert not ({x["title"] for x in foc} & set(side)), side
     if shots:
         _pump(app, 6)
         win.grab().save(os.path.join(shots, "plan_5_today_after.png"))

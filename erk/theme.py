@@ -339,6 +339,9 @@ QPushButton#NavItem:checked:hover {{ background: {c['surface_hover']}; }}
 #Card {{ background: {c['card']}; border-radius: 12px; }}
 #Card[drop="true"] {{ border: 1px dashed {c['text2']}; }}
 #CardToday {{ background: {c['surface']}; border-radius: 12px; }}
+#FocusTile {{ background: {c['card_hover']}; border-radius: 10px; }}
+#NowTitle {{ font-size: 20px; font-weight: 700; letter-spacing: -0.3px; color: {c['text']}; }}
+#DayDivider {{ background: {c['divider']}; }}
 #Reminder {{ background: {c['card']}; border: 1px solid {c['input_border']}; border-radius: 12px; }}
 #ReminderImportant {{ background: {c['card']}; border: 1px solid rgba(255,78,69,0.6);
     border-left: 4px solid {BAD}; border-radius: 12px; }}
@@ -573,6 +576,8 @@ QPushButton#NavItem:checked:hover {{ background: {sel_bg}; }}
 #PageTitle {{ font-family: {DISPLAY_FONT}; font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }}
 #PageSub {{ font-size: 12px; color: {c['text2']}; }}
 #Greeting {{ font-family: {DISPLAY_FONT}; font-size: 24px; font-weight: 600; letter-spacing: -0.3px; }}
+#NowTitle {{ font-family: {DISPLAY_FONT}; font-size: 19px; font-weight: 600; letter-spacing: -0.2px; }}
+#FocusTile {{ border-radius: 8px; }}
 #Intention {{ font-size: 15px; font-weight: 600; }}
 #SubTitle {{ font-size: 13px; font-weight: 600; }}
 #ClockBig {{ font-family: {DISPLAY_FONT}; font-size: 40px; font-weight: 600; letter-spacing: -0.5px; }}
