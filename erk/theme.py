@@ -21,6 +21,11 @@ ACCENTS = {
 # Anlam renkleri (gelir/gider, hedefin altı/üstü). Mor/eflatun yok.
 GOOD = "#2ba640"
 BAD = "#ff4e45"
+# köşe yuvarlaklığı: TEK ölçü (kullanıcı "tüm sistem radyusları aynı olsun" dedi, 2026-12-04).
+# Kart, düğme, çip, blok, giriş alanı, menü = RADIUS; rozet / ipucu = RADIUS_SM. İnce çubuk, kaydırma çubuğu,
+# kaydırıcı tutamağı kendi yüksekliğinin yarısıyla yuvarlak kalır.
+RADIUS = 10
+RADIUS_SM = 6
 # haftalık programda kutu türleri (mor yok): antrenman yeşil, ders mavi, etkinlik turuncu, flow beyaz (ders çalışma,
 # proje: kendini geliştirme), yapılacak gri. flow açık temada beyaz görünmez → koyu mürekkep (block_color).
 BLOCK_KINDS = {"sport": "#4f9d74", "lesson": "#4f86e0", "meeting": "#e8873a", "flow": "#ececec", "task": "#9aa0a6"}
@@ -40,12 +45,12 @@ def _block_kinds_qss(dark):
         r, g, b = int(hx[1:3], 16), int(hx[3:5], 16), int(hx[5:7], 16)
         if k == "task":      # yapılacak: dolgu yok, kesikli çerçeve (flow'un açık grisiyle karışmasın)
             out.append(f'#Block[kind="task"] {{ background: transparent; border: 1px dashed rgba({r},{g},{b},0.45);'
-                       f' border-radius: 8px; }}')
+                       f' border-radius: {RADIUS}px; }}')
             out.append(f'#Block[kind="task"]:hover {{ background: rgba({r},{g},{b},0.10); }}')
             continue
         a = ("0.16" if k == "flow" else "0.14") if dark else ("0.06" if k == "flow" else "0.10")
         out.append(f'#Block[kind="{k}"] {{ background: rgba({r},{g},{b},{a}); border: 1px solid rgba({r},{g},{b},0.30);'
-                   f' border-left: 3px solid {hx}; border-radius: 8px; }}')
+                   f' border-left: 3px solid {hx}; border-radius: {RADIUS}px; }}')
         out.append(f'#Block[kind="{k}"]:hover {{ background: rgba({r},{g},{b},0.24); }}')
     return chr(10).join(out)
 WARN = "#f2a33a"
@@ -302,14 +307,14 @@ QToolTip {{
     color: #ffffff;
     border: none;
     padding: 5px 8px;
-    border-radius: 4px;
+    border-radius: {RADIUS_SM}px;
     font-size: 12px;
 }}
 #TitleBar {{ background: {c['bg']}; }}
 #Wordmark {{ font-size: 19px; font-weight: 700; letter-spacing: -0.6px; color: {c['text']}; }}
 
 QToolButton#IconBtn, QPushButton#IconBtn {{
-    background: transparent; border: none; border-radius: 18px; padding: 0px;
+    background: transparent; border: none; border-radius: {RADIUS}px; padding: 0px;
 }}
 QToolButton#IconBtn:hover, QPushButton#IconBtn:hover {{ background: {c['hover']}; }}
 QToolButton#IconBtn:pressed, QPushButton#IconBtn:pressed {{ background: {c['pressed']}; }}
@@ -322,7 +327,7 @@ QToolButton#WinClose:hover {{ background: #e81123; }}
 /* Sol menü (YouTube rehberi gibi) */
 #Nav {{ background: {c['bg']}; }}
 QPushButton#NavItem {{
-    background: transparent; color: {c['text']}; border: none; border-radius: 10px;
+    background: transparent; color: {c['text']}; border: none; border-radius: {RADIUS}px;
     padding: 0px 12px; height: 40px; text-align: left; font-size: 14px; font-weight: 400;
 }}
 QPushButton#NavItem:hover {{ background: {c['hover']}; }}
@@ -336,25 +341,25 @@ QPushButton#NavItem:checked:hover {{ background: {c['surface_hover']}; }}
 #PageSub {{ font-size: 13px; color: {c['text2']}; }}
 
 /* Kartlar */
-#Card {{ background: {c['card']}; border-radius: 12px; }}
+#Card {{ background: {c['card']}; border-radius: {RADIUS}px; }}
 #Card[drop="true"] {{ border: 1px dashed {c['text2']}; }}
-#CardToday {{ background: {c['surface']}; border-radius: 12px; }}
-#FocusTile {{ background: {c['card_hover']}; border-radius: 10px; }}
+#CardToday {{ background: {c['surface']}; border-radius: {RADIUS}px; }}
+#FocusTile {{ background: {c['card_hover']}; border-radius: {RADIUS}px; }}
 #NowTitle {{ font-size: 20px; font-weight: 700; letter-spacing: -0.3px; color: {c['text']}; }}
 #DayDivider {{ background: {c['divider']}; }}
-#Reminder {{ background: {c['card']}; border: 1px solid {c['input_border']}; border-radius: 12px; }}
+#Reminder {{ background: {c['card']}; border: 1px solid {c['input_border']}; border-radius: {RADIUS}px; }}
 #ReminderImportant {{ background: {c['card']}; border: 1px solid rgba(255,78,69,0.6);
-    border-left: 4px solid {BAD}; border-radius: 12px; }}
+    border-left: 4px solid {BAD}; border-radius: {RADIUS}px; }}
 #RemindWhen {{ font-size: 12px; color: {c['text2']}; font-weight: 600; }}
 #RemindTitle {{ font-size: 15px; font-weight: 700; color: {c['text']}; }}
 #RemindTitleBad {{ font-size: 15px; font-weight: 700; color: {BAD if dark else '#d0241b'}; }}
-#CardDrop {{ background: {c['surface_hover']}; border: 1px dashed {c['text2']}; border-radius: 12px; }}
+#CardDrop {{ background: {c['surface_hover']}; border: 1px dashed {c['text2']}; border-radius: {RADIUS}px; }}
 #CardTitle {{ font-size: 15px; font-weight: 700; color: {c['text']}; }}
 #CardSub {{ font-size: 12px; color: {c['text2']}; }}
-#Row {{ background: transparent; border-radius: 8px; }}
+#Row {{ background: transparent; border-radius: {RADIUS}px; }}
 #Row:hover {{ background: {c['hover']}; }}
 #Row[sel="true"] {{ background: {c['hover']}; }}
-#TermTile {{ background: {c['track']}; border-radius: 10px; border: 1px solid transparent; }}
+#TermTile {{ background: {c['track']}; border-radius: {RADIUS}px; border: 1px solid transparent; }}
 #TermTile:hover {{ background: {c['hover']}; }}
 #TermTile[open="true"] {{ background: {c['hover']}; border: 1px solid {c['text3']}; }}
 #RowTitle {{ font-size: 13px; color: {c['text']}; }}
@@ -362,30 +367,30 @@ QPushButton#NavItem:checked:hover {{ background: {c['surface_hover']}; }}
 #RowSub {{ font-size: 12px; color: {c['text2']}; }}
 #RowValue {{ font-size: 13px; font-weight: 600; color: {c['text']}; }}
 #Empty {{ color: {c['text3']}; font-size: 12px; padding: 8px 6px; }}
-#Block {{ background: {c['bg'] if dark else c['bg']}; border: 1px solid {c['divider']}; border-radius: 8px; }}
+#Block {{ background: {c['bg'] if dark else c['bg']}; border: 1px solid {c['divider']}; border-radius: {RADIUS}px; }}
 #Block:hover {{ background: {c['hover']}; }}
 #BlockImportant {{ background: rgba(255,78,69,{'0.14' if dark else '0.10'}); border: 1px solid rgba(255,78,69,0.55);
-    border-left: 3px solid {BAD}; border-radius: 8px; }}
+    border-left: 3px solid {BAD}; border-radius: {RADIUS}px; }}
 #BlockImportant:hover {{ background: rgba(255,78,69,0.22); }}
 #BlockTitleImportant {{ font-size: 13px; font-weight: 600; color: {BAD if dark else '#d0241b'}; }}
 #BlockTimeImportant {{ font-size: 12px; font-weight: 600; color: {BAD if dark else '#d0241b'}; }}
-#CarryRow {{ background: transparent; border-radius: 10px; }}
-#CarryRowCurrent {{ background: {c['surface']}; border-radius: 10px; }}
+#CarryRow {{ background: transparent; border-radius: {RADIUS}px; }}
+#CarryRowCurrent {{ background: {c['surface']}; border-radius: {RADIUS}px; }}
 #ProgFill {{ background: {c['text']}; border-radius: 2px; }}
 #ProgTrack {{ background: {c['track']}; border-radius: 2px; }}
-QPushButton#CatChip {{ background: {c['surface']}; border: 1px solid transparent; border-radius: 10px;
+QPushButton#CatChip {{ background: {c['surface']}; border: 1px solid transparent; border-radius: {RADIUS}px;
     padding: 0px; min-width: 40px; max-width: 40px; min-height: 34px; max-height: 34px; }}
 QPushButton#CatChip:hover {{ background: {c['surface_hover']}; }}
 QPushButton#CatChip:checked {{ background: {c['selected']}; border: 1px solid {c['text']}; }}
 #Badge {{
-    background: {c['surface']}; color: {c['text']}; border-radius: 4px;
+    background: {c['surface']}; color: {c['text']}; border-radius: {RADIUS_SM}px;
     padding: 1px 6px; font-size: 11px; font-weight: 600;
 }}
-#BadgeBad {{ background: rgba(255,78,69,0.18); color: {BAD}; border-radius: 4px; padding: 1px 6px;
+#BadgeBad {{ background: rgba(255,78,69,0.18); color: {BAD}; border-radius: {RADIUS_SM}px; padding: 1px 6px;
     font-size: 11px; font-weight: 600; }}
-#BadgeWarn {{ background: rgba(242,163,58,0.18); color: {WARN if dark else '#a35f00'}; border-radius: 4px; padding: 1px 6px;
+#BadgeWarn {{ background: rgba(242,163,58,0.18); color: {WARN if dark else '#a35f00'}; border-radius: {RADIUS_SM}px; padding: 1px 6px;
     font-size: 11px; font-weight: 600; }}
-#BadgeGood {{ background: rgba(43,166,64,0.18); color: {GOOD if dark else '#1e7a30'}; border-radius: 4px; padding: 1px 6px;
+#BadgeGood {{ background: rgba(43,166,64,0.18); color: {GOOD if dark else '#1e7a30'}; border-radius: {RADIUS_SM}px; padding: 1px 6px;
     font-size: 11px; font-weight: 600; }}
 #TimeLbl {{ font-size: 13px; font-weight: 600; color: {c['text']}; font-family: "Segoe UI Variable Display", "Segoe UI"; }}
 #ClockBig {{ font-size: 46px; font-weight: 700; letter-spacing: -1px; color: {c['text']}; }}
@@ -397,28 +402,28 @@ QPushButton#CatChip:checked {{ background: {c['selected']}; border: 1px solid {c
 #Intention {{ font-size: 18px; font-weight: 600; color: {c['text']}; }}
 #TodayIntention {{ font-size: 14px; font-style: italic; color: {c['text2']}; }}
 
-#WishCard {{ background: {c['surface']}; border-radius: 14px; }}
+#WishCard {{ background: {c['surface']}; border-radius: {RADIUS}px; }}
 #WishCard:hover {{ background: {c['surface_hover']}; }}
 #WishName {{ font-size: 13px; font-weight: 600; color: {c['text']}; }}
 #WishPrice {{ font-size: 13px; font-weight: 700; color: {c['text']}; }}
-QPushButton#WishBtn {{ background: {c['chip_active_bg']}; color: {c['chip_active_fg']}; border: none; border-radius: 13px;
+QPushButton#WishBtn {{ background: {c['chip_active_bg']}; color: {c['chip_active_fg']}; border: none; border-radius: {RADIUS}px;
     padding: 0px 10px; min-width: 0px; height: 26px; font-size: 12px; font-weight: 600; }}
 QPushButton#WishBtnOn {{ background: transparent; color: {c['text2']}; border: 1px solid {c['surface_hover']};
-    border-radius: 13px; padding: 0px 10px; min-width: 0px; height: 24px; font-size: 12px; }}
+    border-radius: {RADIUS}px; padding: 0px 10px; min-width: 0px; height: 24px; font-size: 12px; }}
 
 QPushButton#PickField {{
-    background: {c['input_bg']}; color: {c['text']}; border: 1px solid {c['input_border']}; border-radius: 8px;
+    background: {c['input_bg']}; color: {c['text']}; border: 1px solid {c['input_border']}; border-radius: {RADIUS}px;
     padding: 6px 10px; min-height: 20px; text-align: left; font-size: 13px; min-width: 0px;
 }}
 QPushButton#PickField:hover {{ border: 1px solid {c['text3']}; }}
 QPushButton#PickField:focus {{ border: 1px solid #1c62b9; }}
 QPushButton#PickField:disabled, QPushButton#PickField[off="true"] {{ color: {c['text3']}; }}
-QPushButton#PickTitle {{ background: transparent; color: {c['text']}; border: none; border-radius: 8px;
+QPushButton#PickTitle {{ background: transparent; color: {c['text']}; border: none; border-radius: {RADIUS}px;
     padding: 4px 8px; font-size: 14px; font-weight: 600; min-width: 0px; text-align: left; }}
 QPushButton#PickTitle:hover {{ background: {c['surface']}; }}
-#PickPopup {{ background: {'#212121' if dark else '#ffffff'}; border: 1px solid {c['divider']}; border-radius: 12px; }}
+#PickPopup {{ background: {'#212121' if dark else '#ffffff'}; border: 1px solid {c['divider']}; border-radius: {RADIUS}px; }}
 QPushButton#PickChip {{
-    background: {c['surface']}; color: {c['text']}; border: none; border-radius: 8px;
+    background: {c['surface']}; color: {c['text']}; border: none; border-radius: {RADIUS}px;
     padding: 0px 8px; min-width: 38px; height: 30px; font-size: 13px;
 }}
 QPushButton#PickChip:hover {{ background: {c['surface_hover']}; }}
@@ -426,32 +431,32 @@ QPushButton#PickChip:checked {{ background: {c['chip_active_bg']}; color: {c['ch
 
 QPushButton#Chip {{
     background: {c['surface']}; color: {c['text']}; border: none;
-    border-radius: 8px; padding: 6px 12px; font-size: 13px; font-weight: 500;
+    border-radius: {RADIUS}px; padding: 6px 12px; font-size: 13px; font-weight: 500;
 }}
 QPushButton#Chip:hover {{ background: {c['surface_hover']}; }}
 QPushButton#Chip:checked {{ background: {c['chip_active_bg']}; color: {c['chip_active_fg']}; }}
 QPushButton#Pill {{
     background: {c['surface']}; color: {c['text']}; border: none;
-    border-radius: 18px; padding: 0px 14px; height: 36px; font-size: 13px; font-weight: 500;
+    border-radius: {RADIUS}px; padding: 0px 14px; height: 36px; font-size: 13px; font-weight: 500;
 }}
 QPushButton#Pill:hover {{ background: {c['surface_hover']}; }}
 QPushButton#SmallPill {{
     background: {c['surface']}; color: {c['text']}; border: none;
-    border-radius: 15px; padding: 0px 12px; height: 30px; font-size: 12px; font-weight: 500;
+    border-radius: {RADIUS}px; padding: 0px 12px; height: 30px; font-size: 12px; font-weight: 500;
 }}
 QPushButton#SmallPill:hover {{ background: {c['surface_hover']}; }}
 QPushButton#Primary {{
     background: {c['button_bg']}; color: {c['button_fg']}; border: none;
-    border-radius: 18px; padding: 0px 18px; height: 36px; font-size: 14px; font-weight: 600;
+    border-radius: {RADIUS}px; padding: 0px 18px; height: 36px; font-size: 14px; font-weight: 600;
 }}
 QPushButton#Primary:hover {{ background: {'#d9d9d9' if dark else '#272727'}; }}
 QPushButton#Flat {{
-    background: transparent; color: {c['text']}; border: none; border-radius: 18px;
+    background: transparent; color: {c['text']}; border: none; border-radius: {RADIUS}px;
     padding: 0px 14px; height: 36px; font-weight: 500;
 }}
 QPushButton#Flat:hover {{ background: {c['hover']}; }}
 QPushButton#Danger {{
-    background: transparent; color: {BAD}; border: none; border-radius: 18px;
+    background: transparent; color: {BAD}; border: none; border-radius: {RADIUS}px;
     padding: 0px 14px; height: 36px; font-weight: 500;
 }}
 QPushButton#Danger:hover {{ background: rgba(255,78,69,0.12); }}
@@ -461,28 +466,28 @@ QPushButton#Danger:hover {{ background: rgba(255,78,69,0.12); }}
 #FieldLabel {{ font-size: 12px; color: {c['text2']}; font-weight: 600; }}
 #Divider {{ background: {c['divider']}; }}
 #Toast {{
-    background: {'#f1f1f1' if dark else '#212121'}; border-radius: 8px;
+    background: {'#f1f1f1' if dark else '#212121'}; border-radius: {RADIUS}px;
 }}
 #ToastText {{ color: {'#0f0f0f' if dark else '#ffffff'}; font-size: 13px; font-weight: 500; }}
 QPushButton#ToastBtn {{
     background: transparent; border: none; color: {'#065fd4' if dark else '#3ea6ff'};
-    font-weight: 600; padding: 4px 8px; border-radius: 14px;
+    font-weight: 600; padding: 4px 8px; border-radius: {RADIUS}px;
 }}
 QPushButton#ToastBtn:hover {{ background: {'rgba(0,0,0,0.08)' if dark else 'rgba(255,255,255,0.12)'}; }}
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QDateEdit, QTimeEdit {{
     background: {c['input_bg']}; color: {c['text']};
-    border: 1px solid {c['input_border']}; border-radius: 8px; padding: 6px 8px; min-height: 20px;
+    border: 1px solid {c['input_border']}; border-radius: {RADIUS}px; padding: 6px 8px; min-height: 20px;
     selection-background-color: #3ea6ff;
 }}
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus, QDateEdit:focus, QTimeEdit:focus {{
     border: 1px solid #1c62b9;
 }}
 QLineEdit:disabled, QDateEdit:disabled, QTimeEdit:disabled {{ color: {c['text3']}; }}
-QLineEdit#Search {{ border-radius: 18px; padding: 6px 14px; }}
+QLineEdit#Search {{ border-radius: {RADIUS}px; padding: 6px 14px; }}
 QTimeEdit::up-button, QTimeEdit::down-button {{ width: 0px; border: none; }}
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
-    width: 18px; border: none; background: transparent; border-radius: 4px;
+    width: 18px; border: none; background: transparent; border-radius: {RADIUS_SM}px;
 }}
 QSpinBox::up-button:hover, QSpinBox::down-button:hover,
 QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {{ background: {c['divider']}; }}
@@ -496,7 +501,7 @@ QComboBox QAbstractItemView {{
 }}
 QCalendarWidget QWidget {{ alternate-background-color: {c['surface']}; }}
 QCalendarWidget QToolButton {{
-    background: transparent; color: {c['text']}; border: none; border-radius: 6px; padding: 4px 8px;
+    background: transparent; color: {c['text']}; border: none; border-radius: {RADIUS}px; padding: 4px 8px;
     font-weight: 600;
 }}
 QCalendarWidget QToolButton:hover {{ background: {c['hover']}; }}
@@ -517,7 +522,7 @@ QLineEdit#NoteTitleEdit {{
     background: transparent; border: none; font-size: 22px; font-weight: 700; padding: 0px;
 }}
 QPlainTextEdit {{
-    background: {c['input_bg']}; color: {c['text']}; border: 1px solid {c['input_border']}; border-radius: 8px;
+    background: {c['input_bg']}; color: {c['text']}; border: 1px solid {c['input_border']}; border-radius: {RADIUS}px;
     padding: 4px; selection-background-color: #3ea6ff;
 }}
 
@@ -535,7 +540,7 @@ QScrollBar::handle:horizontal {{ background: {c['scroll']}; border-radius: 4px; 
 
 QMenu {{
     background: {'#212121' if dark else '#ffffff'}; color: {c['text']}; border: 1px solid {c['divider']};
-    border-radius: 12px; padding: 8px 0px;
+    border-radius: {RADIUS}px; padding: 8px 0px;
 }}
 QMenu::item {{ padding: 8px 36px 8px 16px; font-size: 13px; }}
 QMenu::item:selected {{ background: {c['hover']}; }}
@@ -548,7 +553,7 @@ QScrollArea {{ background: transparent; border: none; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QMessageBox {{ background: {c['bg']}; }}
 QDialog QPushButton {{
-    background: {c['surface']}; color: {c['text']}; border: none; border-radius: 16px;
+    background: {c['surface']}; color: {c['text']}; border: none; border-radius: {RADIUS}px;
     padding: 7px 16px; font-weight: 500; min-width: 64px;
 }}
 QDialog QPushButton:hover {{ background: {c['surface_hover']}; }}
@@ -564,10 +569,10 @@ def _mac_qss(c, dark):
     return f"""
 #TitleBar {{ background: {c['bg2']}; border-bottom: 1px solid {c['divider']}; }}
 #Wordmark {{ font-size: 15px; font-weight: 600; letter-spacing: -0.2px; }}
-QToolButton#IconBtn, QPushButton#IconBtn {{ border-radius: 6px; }}
+QToolButton#IconBtn, QPushButton#IconBtn {{ border-radius: {RADIUS}px; }}
 
 #Nav {{ background: {c['bg2']}; border-right: 1px solid {c['divider']}; }}
-QPushButton#NavItem {{ border-radius: 6px; padding: 0px 8px; height: 28px; font-size: 13px; }}
+QPushButton#NavItem {{ border-radius: {RADIUS}px; padding: 0px 8px; height: 28px; font-size: 13px; }}
 QPushButton#NavItem:hover {{ background: {c['hover']}; }}
 QPushButton#NavItem:checked {{ background: {sel_bg}; color: {sel_fg}; font-weight: 500; }}
 QPushButton#NavItem:checked:hover {{ background: {sel_bg}; }}
@@ -577,59 +582,59 @@ QPushButton#NavItem:checked:hover {{ background: {sel_bg}; }}
 #PageSub {{ font-size: 12px; color: {c['text2']}; }}
 #Greeting {{ font-family: {DISPLAY_FONT}; font-size: 24px; font-weight: 600; letter-spacing: -0.3px; }}
 #NowTitle {{ font-family: {DISPLAY_FONT}; font-size: 19px; font-weight: 600; letter-spacing: -0.2px; }}
-#FocusTile {{ border-radius: 8px; }}
+#FocusTile {{ border-radius: {RADIUS}px; }}
 #Intention {{ font-size: 15px; font-weight: 600; }}
 #SubTitle {{ font-size: 13px; font-weight: 600; }}
 #ClockBig {{ font-family: {DISPLAY_FONT}; font-size: 40px; font-weight: 600; letter-spacing: -0.5px; }}
 
-#Card {{ background: {c['card']}; border: 1px solid {c['divider']}; border-radius: 10px; }}
+#Card {{ background: {c['card']}; border: 1px solid {c['divider']}; border-radius: {RADIUS}px; }}
 #Card[drop="true"] {{ border: 1px dashed {c['text2']}; }}
-#CardToday {{ border-radius: 10px; }}
-#Reminder, #ReminderImportant, #CardDrop {{ border-radius: 10px; }}
+#CardToday {{ border-radius: {RADIUS}px; }}
+#Reminder, #ReminderImportant, #CardDrop {{ border-radius: {RADIUS}px; }}
 #CardTitle {{ font-size: 13px; font-weight: 600; letter-spacing: -0.1px; color: {c['text']}; }}
 #CardSub {{ font-size: 11px; color: {c['text3']}; }}
 #RemindTitle, #RemindTitleBad {{ font-size: 13px; font-weight: 600; }}
 #RemindWhen {{ font-size: 11px; font-weight: 500; }}
-#Row {{ border-radius: 6px; }}
+#Row {{ border-radius: {RADIUS}px; }}
 #RowTitle, #RowTitleDone {{ font-size: 13px; }}
 #RowSub {{ font-size: 11px; color: {c['text2']}; }}
 #RowValue {{ font-weight: 500; color: {c['text']}; }}
 #StatValue {{ font-family: {DISPLAY_FONT}; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; }}
 #StatLabel {{ font-size: 11px; }}
-#Block, #BlockImportant {{ border-radius: 6px; }}
+#Block, #BlockImportant {{ border-radius: {RADIUS}px; }}
 #BlockTitleImportant, #BlockTimeImportant {{ font-weight: 600; }}
 #TimeLbl {{ font-weight: 500; }}
-#Badge, #BadgeBad, #BadgeWarn, #BadgeGood {{ border-radius: 5px; font-weight: 500; }}
+#Badge, #BadgeBad, #BadgeWarn, #BadgeGood {{ border-radius: {RADIUS_SM}px; font-weight: 500; }}
 #FieldLabel {{ font-size: 12px; font-weight: 500; }}
 #WishPrice {{ font-weight: 600; }}
 QLineEdit#NoteTitleEdit {{ font-size: 20px; font-weight: 600; }}
 
-QPushButton#Chip, QPushButton#PickChip {{ border-radius: 6px; padding: 4px 10px; font-weight: 400; }}
+QPushButton#Chip, QPushButton#PickChip {{ border-radius: {RADIUS}px; padding: 4px 10px; font-weight: 400; }}
 QPushButton#PickChip:checked {{ font-weight: 500; }}
-QPushButton#Pill {{ border-radius: 6px; height: 28px; padding: 0px 12px; font-weight: 400; }}
-QPushButton#SmallPill {{ border-radius: 6px; height: 24px; padding: 0px 10px; font-weight: 400; }}
+QPushButton#Pill {{ border-radius: {RADIUS}px; height: 28px; padding: 0px 12px; font-weight: 400; }}
+QPushButton#SmallPill {{ border-radius: {RADIUS}px; height: 24px; padding: 0px 10px; font-weight: 400; }}
 QPushButton#Primary {{ background: {acc or c['button_bg']}; color: {'#ffffff' if acc else c['button_fg']};
-    border-radius: 6px; height: 28px; padding: 0px 14px; font-size: 13px; font-weight: 500; }}
+    border-radius: {RADIUS}px; height: 28px; padding: 0px 14px; font-size: 13px; font-weight: 500; }}
 QPushButton#Primary:hover {{ background: {acc or ('#d0d0d0' if dark else '#3a3a3c')}; }}
-QPushButton#Flat, QPushButton#Danger {{ border-radius: 6px; height: 28px; }}
-QDialog QPushButton {{ border-radius: 6px; padding: 5px 14px; font-weight: 400; }}
+QPushButton#Flat, QPushButton#Danger {{ border-radius: {RADIUS}px; height: 28px; }}
+QDialog QPushButton {{ border-radius: {RADIUS}px; padding: 5px 14px; font-weight: 400; }}
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QDateEdit, QTimeEdit, QPlainTextEdit, QPushButton#PickField {{
-    border-radius: 6px; }}
-QLineEdit#Search {{ border-radius: 7px; padding: 5px 10px; }}
+    border-radius: {RADIUS}px; }}
+QLineEdit#Search {{ border-radius: {RADIUS}px; padding: 5px 10px; }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPushButton#PickField:focus {{
     border: 1px solid {acc or c['text3']}; }}
 
-QMenu {{ border-radius: 8px; padding: 5px; }}
-QMenu::item {{ padding: 5px 28px 5px 10px; border-radius: 4px; }}
+QMenu {{ border-radius: {RADIUS}px; padding: 5px; }}
+QMenu::item {{ padding: 5px 28px 5px 10px; border-radius: {RADIUS_SM}px; }}
 QMenu::item:selected {{ background: {acc or c['surface']}; color: {'#ffffff' if acc else c['text']}; }}
-#PickPopup {{ background: {c['input_bg']}; border-radius: 10px; }}
+#PickPopup {{ background: {c['input_bg']}; border-radius: {RADIUS}px; }}
 QScrollBar:vertical {{ width: 8px; }}
 QScrollBar::handle:vertical {{ border-radius: 3px; }}
 QSlider::sub-page:horizontal {{ background: {acc or c['text2']}; }}
 QSlider::handle:horizontal {{ background: #ffffff; border: 1px solid {c['input_border']}; width: 16px; height: 16px;
     margin: -6px 0; border-radius: 8px; }}
-#Toast {{ border-radius: 10px; }}
+#Toast {{ border-radius: {RADIUS}px; }}
 """
 
 

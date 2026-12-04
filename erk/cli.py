@@ -28,7 +28,7 @@ import sys
 from datetime import date, timedelta
 
 DATE_KEYS = {"date", "due", "start", "until", "from", "started", "finished", "done_date", "bought_at"}
-LIST_KEYS = {"days", "aliases", "links", "people", "half", "slips", "genres", "skip"}
+LIST_KEYS = {"days", "aliases", "links", "half", "slips", "genres", "skip"}   # events.people metin (form öyle)
 HIDE = {"created"}
 
 

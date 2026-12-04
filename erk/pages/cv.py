@@ -20,7 +20,7 @@ from ..components import Card, ResponsiveRow, FlowLayout, clear_layout, sub_labe
 from ..config import prefs, DATA_DIR
 from ..forms import edit_item, item_menu
 from ..i18n import t
-from ..theme import theme, color
+from ..theme import theme, color, RADIUS
 from ..widgets import IconButton
 
 SECTIONS = ("education", "experience", "projects", "publications", "volunteer", "skills", "languages", "certs",
@@ -104,7 +104,7 @@ def _photo_pixmap(w, h):
     qp.setRenderHint(QPainter.RenderHint.Antialiasing)
     qp.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     clip = QPainterPath()
-    clip.addRoundedRect(QRectF(0, 0, w, h), 8, 8)
+    clip.addRoundedRect(QRectF(0, 0, w, h), RADIUS, RADIUS)
     qp.setClipPath(clip)
     sc = img.scaled(w * dpr, h * dpr, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                     Qt.TransformationMode.SmoothTransformation)

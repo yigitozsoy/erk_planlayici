@@ -101,7 +101,7 @@ def _today_layout(ctx):
     tl.set_items([a, b, c], now=None)
     assert tl.cols[id(a)] == (0, 2) and tl.cols[id(b)] == (1, 2) and tl.cols[id(c)] == (0, 1)
     assert tl._rect(a).right() <= tl._rect(b).left() + 1
-    assert tl.gaps and tl.h0 == 8
+    assert tl.gaps and (tl.h0, tl.h1) == (0, 24)          # hep tüm gün (kullanıcı 0-24 istedi)
     # saate sürükle: saatsiz iş bırakılınca o saate yerleşir (süresi korunur)
     p._dropped("tasks", tk["id"], 15 * 60)
     _pump(app)

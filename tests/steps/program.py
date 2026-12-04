@@ -156,15 +156,15 @@ def _today_dials(ctx):
     chips = [b for b in pg.chips_w.findChildren(_QB)]
     assert len(chips) == len([x for x in pg.d_sport.sessions if x["label"]])
     # plakaya tıklama: ortadaki plakanın konumu session_clicked yayar
+    from PyQt6.QtCore import QPointF
     plates, _e, _x = pg.d_sport._plates()
-    assert len(plates) == len(pg.d_sport.sessions) and pg.d_sport._index_at(plates[i][2].center()) == i
-    # kaldırılan ağırlık: bu haftanın setleri (tekrar × kilo)
-    from erk.pages.today import tonnage, fmt_weight
+    assert len(plates) == len(pg.d_sport.sessions) and pg.d_sport._index_at(pg.d_sport._hit_point(i)) == i
+    assert pg.d_sport._index_at(QPointF(1, 1)) == -1
+    # kaldırılan toplam ağırlık gösterilmez (kullanıcı istemedi)
     wk = store.add("workouts", {"date": td.isoformat(), "kind": "gym",
-                                "exercises": [{"name": "Squat", "sets": [{"r": 5, "w": 100}, {"r": 5, "w": "100"}]}]})
-    assert tonnage(store, td, td) >= 1000 and fmt_weight(1000) == "1 t" and fmt_weight(850) == "850 kg"
+                                "exercises": [{"name": "Squat", "sets": [{"r": 5, "w": 100}]}]})
     pg.refresh()
-    assert "kaldırdın" in pg.d_sport.sub, pg.d_sport.sub
+    assert not pg.d_sport.sub and not pg.d_sport.sub2, (pg.d_sport.sub, pg.d_sport.sub2)
     store.delete("workouts", wk["id"])
     # gelecekteki seansa tıklama bir şey yapmaz
     fut = [k for k, d in enumerate(pg._sport_dates) if d > td]

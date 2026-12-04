@@ -143,7 +143,9 @@ def toggle_task(win, task, done):
                   lambda: win.store.update("tasks", task["id"], done=False, done_at=None))
 
 
-def task_row(win, task, show_cat=True):
+def task_row(win, task, show_cat=True, today_badge=True):
+    """today_badge=False: bugünün işinde "Bugün" rozeti çıkmaz (Bugün sayfasında her şey zaten bugün; kırmızı
+    yalnızca gecikenlerde kalsın)."""
     d = parse_date(task.get("due"))
     sub = []
     if show_cat:
@@ -164,7 +166,7 @@ def task_row(win, task, show_cat=True):
     if task.get("repeat") and not task.get("done"):
         from ..quick import repeat_label
         badges.append(("↻ " + repeat_label(task["repeat"], t), None))
-    if d and not task.get("done"):
+    if d and not task.get("done") and (today_badge or d != day_today()):
         badges.append(due_badge(d))
     r = Row(task.get("title", ""), " · ".join(sub), check=bool(task.get("done")), badges=badges)
     r.check_toggled.connect(lambda v: toggle_task(win, task, v))

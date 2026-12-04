@@ -24,6 +24,7 @@ from ..components import Page, Card, ChipBar, Row, clear_layout, button, sub_lab
 from ..forms import edit_item, bind_row, GOAL_HORIZONS, AREA_ICONS
 from ..i18n import t, fmt_day
 from ..store import LIFE_AREAS, parse_date, life_area
+from .. import theme as theme_mod
 from ..theme import theme, qcolor, GOOD, BAD, WARN
 
 # alan renkleri: gri vurgulu arayüzde yalnızca küçük noktalar / ince tonlar (mor yok)
@@ -216,7 +217,7 @@ class BoardView(QWidget):
 
     GAP = 16
     COL = 236
-    RADIUS = 16
+    RADIUS = theme_mod.RADIUS
     CAPTION = 50
     PLACEHOLDER = (1.25, 0.95, 1.5, 1.1, 1.35, 0.85)
 
@@ -445,7 +446,7 @@ class BoardView(QWidget):
                 b = QRectF(img.right() - bw - 10, img.top() + 10, bw, 32)
                 p.setPen(Qt.PenStyle.NoPen)
                 p.setBrush(QColor("#f1f1f1"))
-                p.drawRoundedRect(b, 16, 16)
+                p.drawRoundedRect(b, theme_mod.RADIUS, theme_mod.RADIUS)
                 p.setPen(QColor("#0f0f0f"))
                 p.drawText(b, int(Qt.AlignmentFlag.AlignCenter), lbl)
                 if self.SHOW_PROGRESS:
@@ -454,7 +455,7 @@ class BoardView(QWidget):
                                 QFontMetrics(p.font()).horizontalAdvance(chip) + 20, 24)
                     p.setPen(Qt.PenStyle.NoPen)
                     p.setBrush(QColor(255, 255, 255, 225))
-                    p.drawRoundedRect(cb, 12, 12)
+                    p.drawRoundedRect(cb, theme_mod.RADIUS, theme_mod.RADIUS)
                     p.setPen(QColor("#0f0f0f"))
                     p.drawText(cb, int(Qt.AlignmentFlag.AlignCenter), chip)
             if g.get("done"):
@@ -589,7 +590,7 @@ class BalanceView(QWidget):
             hover = i == self._hover
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qcolor("card_hover") if hover else qcolor("card"))
-            p.drawRoundedRect(r, 12, 12)
+            p.drawRoundedRect(r, theme_mod.RADIUS, theme_mod.RADIUS)
             if k == "_sum":
                 self._paint_sum(p, r, hover)
             else:
@@ -727,7 +728,7 @@ class BalanceView(QWidget):
         b = QRectF(x0, r.bottom() - 46, min(bw, r.width() - 32), 32)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(qcolor("button_bg") if hover else qcolor("surface"))
-        p.drawRoundedRect(b, 16, 16)
+        p.drawRoundedRect(b, theme_mod.RADIUS, theme_mod.RADIUS)
         p.setPen(qcolor("button_fg") if hover else text)
         p.drawText(b, int(Qt.AlignmentFlag.AlignCenter), lbl)
 

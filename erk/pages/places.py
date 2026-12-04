@@ -20,7 +20,7 @@ from ..components import Card, ChipBar, Row, ResponsiveRow, button, sub_label
 from ..config import prefs
 from ..forms import bind_row
 from ..i18n import t
-from ..theme import theme, qcolor
+from ..theme import theme, qcolor, RADIUS
 
 GEO_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "geo.json.gz")
 BEEN = "#4f9d74"
@@ -219,7 +219,7 @@ class MapView(QWidget):
             r = QRectF(10, self.height() - 38, w, 28)
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qcolor("card"))
-            p.drawRoundedRect(r, 8, 8)
+            p.drawRoundedRect(r, RADIUS, RADIUS)
             p.setPen(qcolor("text"))
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, text)
         p.end()

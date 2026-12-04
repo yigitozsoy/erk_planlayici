@@ -5,11 +5,11 @@ from datetime import datetime, timedelta
 
 from PyQt6.QtCore import Qt, QTimer, QRectF
 from PyQt6.QtGui import QPixmap, QPainter, QColor, QPen, QIcon
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QLabel, QWidget, QPushButton, QBoxLayout, QFrame
+from PyQt6.QtWidgets import (QHBoxLayout, QVBoxLayout, QLabel, QWidget, QPushButton, QBoxLayout, QFrame, QScrollArea)
 
 from ..config import day_today, day_of
 from ..components import (Page, Card, Row, ResponsiveRow, ElideLabel, MonthCalendar, SegmentRing, Barbell, MacroBars,
-                          MACRO_COLORS, FlowLayout, ProgressBar, sub_label, clear_layout)
+                          MACRO_COLORS, FlowLayout, ProgressBar, FocusDeck, sub_label, clear_layout)
 from ..widgets import IconButton
 from ..config import prefs
 from ..forms import edit_item, bind_row, item_menu
@@ -27,28 +27,9 @@ DOT_ORDER = ("bad", "text", "text2", "good")
 HORIZON_ORDER = ("year", "term", "y3", "action", "y10", "life")
 SPORT_GREEN = "#45b36b"
 UNDATED_MAX = 5
+MAX_FOCUS = 3
+TL_HOURS = 14          # Gün kartında aynı anda görünen saat (çizelge 0-24, kart içinde kayar)
 DEAD_MAX = 5
-
-
-def _num(v):
-    try:
-        return float(str(v).replace(",", "."))
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def tonnage(store, a, b):
-    """[a, b] arasında girilen antrenmanlardaki setlerin toplamı: tekrar × kilo (kg)."""
-    tot = 0.0
-    for w in store.workouts_between(a, b):
-        for ex in w.get("exercises") or []:
-            for st in ex.get("sets") or []:
-                tot += _num(st.get("w")) * _num(st.get("r"))
-    return tot
-
-
-def fmt_weight(kg):
-    return f"{fmt_num(kg / 1000, 1)} t" if kg >= 1000 else f"{int(round(kg))} kg"
 
 
 def goal_for(store, task):
@@ -159,10 +140,19 @@ class TodayPage(Page):
         self.tl.item_menu.connect(lambda x, pos: item_menu(win, x["coll"], x["item"], pos))
         self.tl.gap_clicked.connect(self._gap)
         self.tl.dropped.connect(self._dropped)
-        body.add(self.tl, 1)
+        # 0-24 çizelge kart içinde kayar (görünen ~14 saat); açılınca şimdiye kaydırılır. Geniş pencerede
+        # yayılmasın (kullanıcı "bu kadar geniş olmasın" dedi): artan yer yan sütuna
+        self.tl_area = QScrollArea()
+        self.tl_area.setWidgetResizable(True)
+        self.tl_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tl_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.tl_area.setWidget(self.tl)
+        self.tl_area.setFixedHeight(TL_HOURS * VTimeline.PPH + 2 * VTimeline.TOP)
+        self.tl_area.setMaximumWidth(460)
+        self._tl_day = None
+        body.add(self.tl_area, 1)
         self.side = QWidget()
         self.side.setMinimumWidth(240)
-        self.side.setMaximumWidth(340)
         self.side_v = QVBoxLayout(self.side)
         self.side_v.setContentsMargins(0, 0, 0, 0)
         self.side_v.setSpacing(0)
@@ -182,17 +172,7 @@ class TodayPage(Page):
         self.c_pinned = Card(t("pinned_notes"))
         self.cols.lv.addWidget(self.c_pinned)
 
-        # ---- sağ: antrenman, beslenme, alışkanlıklar, takvim, şu an, özet
-        self.c_sport = Card(t("dial_sport"), t("dial_workouts"))
-        self.d_sport = Barbell(SPORT_GREEN)
-        self.d_sport.session_clicked.connect(self._sport_session)
-        self.d_sport.clicked.connect(self._sport_empty)
-        self.c_sport.layout().addWidget(self.d_sport)
-        self.chips_w = QWidget()
-        self.chips = FlowLayout(self.chips_w, spacing=6)
-        self.c_sport.layout().addWidget(self.chips_w)
-        self.cols.rv.addWidget(self.c_sport)
-
+        # ---- sağ: beslenme, antrenman, alışkanlıklar, takvim, şu an, özet
         self.c_food = Card(t("dial_food"))
         fw = QWidget()
         fl = QHBoxLayout(fw)
@@ -206,6 +186,16 @@ class TodayPage(Page):
         fl.addWidget(self.macros, 1, Qt.AlignmentFlag.AlignVCenter)
         self.c_food.layout().addWidget(fw)
         self.cols.rv.addWidget(self.c_food)
+
+        self.c_sport = Card(t("dial_sport"), t("dial_workouts"))
+        self.d_sport = Barbell(SPORT_GREEN)
+        self.d_sport.session_clicked.connect(self._sport_session)
+        self.d_sport.clicked.connect(self._sport_empty)
+        self.c_sport.layout().addWidget(self.d_sport)
+        self.chips_w = QWidget()
+        self.chips = FlowLayout(self.chips_w, spacing=6)
+        self.c_sport.layout().addWidget(self.chips_w)
+        self.cols.rv.addWidget(self.c_sport)
 
         self.c_habits = Card(t("today_habits"), add_tip=t("add_habit"))
         self.c_habits.add_clicked.connect(lambda: edit_item(win, "habits"))
@@ -321,9 +311,20 @@ class TodayPage(Page):
         self.focus_n = sub_label()
         fh.addWidget(self.focus_n)
         foc.addLayout(fh)
+        # solda deste (odak 3'e varınca gizlenir), sağında seçilen odak kutuları
+        frow = QHBoxLayout()
+        frow.setSpacing(12)
+        self.deck = FocusDeck()
+        self.deck.setFixedWidth(340)
+        self.deck.decided.connect(self._deck_decided)
+        self.deck.opened.connect(lambda iid: self.store.get("tasks", iid) and edit_item(
+            self.win, "tasks", self.store.get("tasks", iid)))
+        frow.addWidget(self.deck, 0, Qt.AlignmentFlag.AlignTop)
         self.focus_box = QHBoxLayout()
         self.focus_box.setSpacing(10)
-        foc.addLayout(self.focus_box)
+        frow.addLayout(self.focus_box, 1)
+        foc.addLayout(frow)
+        self._skipped = (None, set())          # (gün, geçilen iş id'leri): destede bu oturumda bir daha çıkmaz
         foc.addStretch(1)
         h.addLayout(foc, 1)
         self.strip = st
@@ -334,6 +335,14 @@ class TodayPage(Page):
         n = datetime.now()
         late = 24 * 60 if n.date() != day_today() else 0       # gece yarısını geçtiysek hâlâ "bugün"
         return n.hour * 60 + n.minute + late
+
+    def _scroll_now(self):
+        """Çizelgeyi şimdiki saatin 1,5 saat öncesinden başlat (sabahın erken saati ve gece yukarı / aşağı kaydırınca)."""
+        self.tl.scroll_to(self._now_min() - 90)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        QTimer.singleShot(0, self._scroll_now)      # sayfaya her dönüşte "şimdi" görünür
 
     def _on_tick(self):
         if self.isVisible() and self._blocks is not None:
@@ -406,17 +415,88 @@ class TodayPage(Page):
         self.focus_tasks = tasks[:3]
         for tk in self.focus_tasks:
             self.focus_box.addWidget(self._focus_tile(tk, td), 1)
-        for _ in range(len(self.focus_tasks), 3 if self.focus_tasks else 0):
+        cards = self._deck_cards(s, td) if len(self.focus_tasks) < MAX_FOCUS else []
+        self.deck.set_cards(cards)
+        self.deck.setVisible(bool(cards))
+        n_tiles = len(self.focus_tasks)
+        for _ in range(n_tiles, (MAX_FOCUS - (1 if cards else 0)) if n_tiles else 0):
             self.focus_box.addStretch(1)          # 1-2 iş seçildiyse kutular genişlemesin
-        if not self.focus_tasks:
-            e = QLabel(t("td_focus_empty"))
+        if not n_tiles and cards:                 # ilk seçimden önce: nasıl kullanılır (deste solda kalır)
+            hint = QLabel(t("deck_hint"))
+            hint.setObjectName("Empty")
+            hint.setWordWrap(True)
+            self.focus_box.addWidget(hint, 1, Qt.AlignmentFlag.AlignVCenter)
+        if not self.focus_tasks and not cards:
+            e = QLabel(t("td_focus_none") if not self._skipped[1] else t("deck_all_seen"))
             e.setObjectName("Empty")
             e.setWordWrap(True)
             self.focus_box.addWidget(e, 1)
+            if self._skipped[1]:
+                b = QPushButton(t("deck_again"))
+                b.setObjectName("SmallPill")
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.clicked.connect(self._deck_again)
+                self.focus_box.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
         done = sum(1 for x in self.focus_tasks if x.get("done"))
         self.focus_n.setText(f"{done}/{len(self.focus_tasks)}" if self.focus_tasks else "")
         intention = (s.day(td) or {}).get("intention", "")
         self.intent_lbl.setText(f"“{intention}”" if intention else "")
+
+    # ------------------------------------------------------------ odak destesi
+    def _deck_cards(self, s, td):
+        """Odak adayları: geciken (eskisi önce), bugünkü, yüksek öncelikli, sonra tarihsiz. Geçilenler çıkmaz."""
+        if self._skipped[0] != td:
+            self._skipped = (td, set())
+        key, skipped = td.isoformat(), self._skipped[1]
+        out = []
+        for x in s.open_tasks():
+            d = parse_date(x.get("due"))
+            if x.get("focus") == key or x["id"] in skipped or (d and d > td):
+                continue
+            # saatli iş zaten saatinde yapılır: saatsizler önce gelir
+            out.append((0 if d and d < td else 1 if d else 2, bool(x.get("time")), x.get("priority") != "high",
+                        d or td, x))
+        out.sort(key=lambda z: z[:4])
+        cards = []
+        for grp, _, _, d, x in out:
+            when = (t("overdue_n", n=(td - d).days) if grp == 0 else
+                    (t("today") + (" · " + x["time"] if x.get("time") else "")) if grp == 1 else t("undated_one"))
+            area, g = goal_for(s, x)
+            an, gt = t("area_" + area), (g.get("title") or "").strip() if g else ""
+            cards.append(dict(id=x["id"], title=x.get("title", ""), late=grp == 0,
+                              sub=t("cat_" + (x.get("category") or "personal")) + " · " + when,
+                              goal=an + (" · " + gt if gt and gt.casefold() != an.casefold() else "")))
+        return cards
+
+    def _deck_decided(self, iid, action):
+        s, td = self.store, day_today()
+        tk = s.get("tasks", iid)
+        if tk is None:
+            return
+        title = tk.get("title", "")
+        if action == "skip":
+            self._skipped[1].add(iid)
+            self._fill_focus(s, td)
+            return
+        old = {k: tk.get(k) for k in ("focus", "due")}
+        if action == "focus":
+            if len(s.focus_tasks(td)) >= MAX_FOCUS:
+                self.win.toast(t("plan_focus_max", n=MAX_FOCUS))
+                self._fill_focus(s, td)
+                return
+            fields = {"focus": td.isoformat()}
+            if not parse_date(tk.get("due")):
+                fields["due"] = td.isoformat()       # odak iş bugüne yazılır
+            msg = t("deck_done_focus", t=title)
+        else:
+            fields = {"due": (td + timedelta(days=1)).isoformat()}
+            msg = t("deck_done_later", t=title)
+        s.update("tasks", iid, **fields)
+        self.win.toast(msg, t("undo"), lambda: s.update("tasks", iid, **old))
+
+    def _deck_again(self):
+        self._skipped = (day_today(), set())
+        self._fill_focus(self.store, day_today())
 
     # ------------------------------------------------------------ gün
     def _gap(self, a, b, pos):
@@ -473,6 +553,9 @@ class TodayPage(Page):
         self._blocks = blocks
         now = self._now_min()
         self.tl.set_items(blocks, now)
+        if self._tl_day != td:                       # ilk açılış / gün değişti: şimdiye kaydır
+            self._tl_day = td
+            QTimer.singleShot(0, self._scroll_now)
         self._fill_now(now)
         # yan liste: tüm gün kayıtları, saatsiz / geciken / tarihsiz işler (odak işler şeritte, tekrar etmez)
         clear_layout(self.side_v)
@@ -498,7 +581,7 @@ class TodayPage(Page):
                 continue
             section(title)
             for tk in lst[:lim] if lim else lst:
-                self.side_v.addWidget(task_row(win, tk))
+                self.side_v.addWidget(task_row(win, tk, today_badge=False))
             if lim and len(lst) > lim:
                 e = QLabel(t("and_more", n=len(lst) - lim))
                 e.setObjectName("Empty")
@@ -646,20 +729,17 @@ class TodayPage(Page):
         self._sport_dates = dates
         n = sum(x["value"] for x in sessions)
         ntxt = fmt_num(n, 1) if n % 1 else str(int(n))
-        lifted = tonnage(s, ws, td)
-        last = tonnage(s, ws - timedelta(days=7), ws - timedelta(days=1))
-        sub = t("bb_lifted", v=fmt_weight(lifted)) if lifted else ""
-        sub2 = t("bb_last_week", v=fmt_weight(last)) if last else ""
+        # kaldırılan toplam ağırlık ("2,7 t kaldırdın") kullanıcı istemedi: ortada yalnızca "1/2"
+        sub = ""
         if total:
             text = f"{ntxt}/{total}"
             tip = t("dial_sport_tip") if plan else t("dial_sport_tip_goal")
         else:
             text, tip = "—", t("dial_sport_tip_empty")
-            sub = sub or t("dial_no_plan")
-        tip += chr(10) + t("bb_tonnage_tip")
+            sub = t("dial_no_plan")
         if extra:
             tip += chr(10) + t("dial_extra", n=fmt_num(extra, 1) if extra % 1 else int(extra))
-        self.d_sport.set(sessions, text, sub, sub2, extra=extra)
+        self.d_sport.set(sessions, text, sub, extra=extra)
         self.d_sport.set_tip(tip)
         self.c_sport.set_sub(t("dial_goal_done") if total and n >= total else t("dial_workouts"))
         # çipler: gün · program adı (tıkla = işaretle), plan dışı "+1"

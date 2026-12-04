@@ -63,6 +63,18 @@ def _cli(ctx):
     assert store.get("tasks", tid) is None
     bad("list", "yok_boyle")
     bad("add", "sleep", "date=31.02.2026")
+    # etkinlikte kişiler metin kalır (liste yazılırsa Bugün'ün Gün kartı çöküyordu)
+    eid = json.loads(ok("add", "events", "title=GIZLI cli etkinlik", "date=bugün", "time=21:00",
+                        "people=Emre, Can")[2:])["id"]
+    assert store.get("events", eid)["people"] == "Emre, Can"
+    from erk.desk_widget import today_agenda
+    assert any(a.get("title") == "GIZLI cli etkinlik" for a in today_agenda(store, td))
+    store.get("events", eid)["people"] = ["Emre"]          # eski kayıt: yüklemede metne çevrilir
+    store._dirty = True
+    store.flush()
+    from erk.store import Store
+    assert Store(store.path).get("events", eid)["people"] == "Emre"
+    ok("del", "events", eid)
     # alışkanlık
     h = store.add("habits", {"name": "GIZLI cli alışkanlık", "goal": 7})
     assert "tam" in ok("habit", "gizli cli alış")

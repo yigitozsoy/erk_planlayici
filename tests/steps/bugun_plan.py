@@ -118,6 +118,87 @@ def _plan(ctx):
     _pump(app)
 
 
+@step("Bugün: odak destesi (sürükle sağa = odak, sola = geç, aşağı = yarına), 0-24 çizelge, Bugün rozeti yok")
+def _deck(ctx):
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    from PyQt6.QtCore import QEvent, QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QLabel
+    from erk.i18n import t
+    td = date.today()
+    was = {x["id"]: (x.get("focus"), x.get("due")) for x in store.all("tasks")}
+    for x in store.all("tasks"):
+        if x.get("focus"):
+            store.update("tasks", x["id"], focus=None)
+    win.show_page("today")
+    _pump(app, 4)
+    today = win.pages["today"]
+    deck = today.deck
+    assert deck.isVisible() and deck.cards, "deste boş"
+    ids = [c["id"] for c in deck.cards]
+    # geciken önce gelir
+    late = [c for c in deck.cards if c["late"]]
+    assert not late or deck.cards[0]["late"]
+
+    def wait():
+        QTest.qWait(320)
+        _pump(app, 3)
+
+    # fareyle sağa sürükle = odağa al
+    cv = deck.canvas
+    c = cv._base().center()
+
+    def mouse(kind, pos, btn):
+        ev = QMouseEvent(kind, QPointF(pos), cv.mapToGlobal(QPointF(pos)), btn,
+                         Qt.MouseButton.LeftButton if kind != QEvent.Type.MouseButtonRelease else Qt.MouseButton.NoButton,
+                         Qt.KeyboardModifier.NoModifier)
+        app.sendEvent(cv, ev)
+
+    first = deck.cards[0]["id"]
+    mouse(QEvent.Type.MouseButtonPress, c, Qt.MouseButton.LeftButton)
+    mouse(QEvent.Type.MouseMove, c + QPointF(60, 3), Qt.MouseButton.NoButton)
+    assert cv._intent()[0] == "focus"
+    mouse(QEvent.Type.MouseMove, c + QPointF(140, 5), Qt.MouseButton.NoButton)
+    mouse(QEvent.Type.MouseButtonRelease, c + QPointF(140, 5), Qt.MouseButton.LeftButton)
+    wait()
+    assert store.get("tasks", first)["focus"] == td.isoformat(), store.get("tasks", first)
+    assert first in [x["id"] for x in today.focus_tasks] and first not in [k["id"] for k in deck.cards]
+    # az çekilen kart yerine döner, hiçbir şey yazılmaz
+    nxt = deck.cards[0]["id"]
+    mouse(QEvent.Type.MouseButtonPress, c, Qt.MouseButton.LeftButton)
+    mouse(QEvent.Type.MouseMove, c + QPointF(25, 0), Qt.MouseButton.NoButton)
+    mouse(QEvent.Type.MouseButtonRelease, c + QPointF(25, 0), Qt.MouseButton.LeftButton)
+    wait()
+    assert deck.cards[0]["id"] == nxt and not store.get("tasks", nxt).get("focus")
+    # düğme: aşağı = yarına
+    deck.btns["later"].click()
+    wait()
+    assert store.get("tasks", nxt)["due"] == (td + timedelta(days=1)).isoformat()
+    assert nxt not in [k["id"] for k in deck.cards]
+    # klavye: sol = geç (veri değişmez, destede bir daha çıkmaz)
+    if deck.cards:
+        sk = deck.cards[0]["id"]
+        before = dict(store.get("tasks", sk))
+        QTest.keyClick(cv, Qt.Key.Key_Left)
+        wait()
+        assert sk not in [k["id"] for k in deck.cards]
+        assert {k: v for k, v in store.get("tasks", sk).items() if k != "updated"} == \
+            {k: v for k, v in before.items() if k != "updated"}
+    # 0-24 çizelge, kart içinde kayar
+    assert (today.tl.h0, today.tl.h1) == (0, 24)
+    assert today.tl_area.verticalScrollBar().maximum() > 0
+    # Bugün sayfasının yan listesinde "Bugün" rozeti yok
+    assert not [w for w in today.side.findChildren(QLabel)
+                if w.objectName().startswith("Badge") and w.text() == t("today")]
+    # geri yükle
+    for iid, (foc, due) in was.items():
+        if store.get("tasks", iid):
+            store.update("tasks", iid, focus=foc, due=due)
+    _pump(app)
+    assert all(i in was for i in ids)
+
+
 @step("Bugün takvimi: işaretler, gün seçimi, ay değiştirme · kategori ikonları")
 def _calendar(ctx):
     win, app, store = ctx["win"], ctx["app"], ctx["store"]

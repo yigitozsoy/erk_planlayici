@@ -17,7 +17,7 @@ from .config import prefs
 from .forms import edit_item
 from .i18n import t, due_badge, WEEKDAYS_LONG, MONTHS_LONG
 from .store import parse_date, week_start
-from .theme import theme, qcolor, tinted_logo
+from .theme import theme, qcolor, tinted_logo, RADIUS
 from .widgets import IconButton
 
 SECTIONS = ("now", "program", "todo", "upcoming", "sport")
@@ -149,7 +149,7 @@ class DeskWidget(QWidget):
         c.setAlphaF(max(0.35, min(1.0, float(prefs.get("desk_opacity", 0.94)))))
         p.setPen(qcolor("divider"))
         p.setBrush(c)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), RADIUS, RADIUS)
 
     def remove(self):
         """Kullanıcı widget'ı kaldırdı (uygulama kapanırken gelen close'dan farklı: tercih yalnızca burada kapanır)."""

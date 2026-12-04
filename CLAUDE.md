@@ -89,13 +89,21 @@ erk/
                   "Tümü (n)") + sabit notlar; sağda Antrenman, Beslenme, Alışkanlıklar, ay takvimi, Şu an, Özet (para;
                   prefs show_finance_on_today, varsayılan kapalı). Başlıkta tek düğme: gündüz Günü planla, akşam Günü kapat
                   ("Görev ekle" yok, üst çubuktaki + var). Ayrı Yapılacaklar / Bugünün programı kartı yok.
+                  3.6: Gün çizelgesi hep 0-24, kart içinde QScrollArea'da kayar (today.TL_HOURS görünür, açılınca
+                  şimdi-90 dk'ya, sürüklerken kenarda kendiliğinden kayar), en fazla 460 px geniş. Odak seçimi =
+                  components/deck.FocusDeck (kart destesi: sağa sürükle odak, sola geç, aşağı yarına; düğme + ← → ↓;
+                  odak 3 olunca gizlenir; adaylar geciken → bugün saatsiz → saatli → tarihsiz). Bugün'ün yan listesinde
+                  "Bugün" rozeti yok (task_row today_badge=False). Sağ sütun sırası: Beslenme, Antrenman, …
+                  Köşe yuvarlaklığı TEK ölçü: theme.RADIUS = 10 (kart, düğme, çip, blok, giriş, menü), RADIUS_SM = 6
+                  (rozet, ipucu); elle çizilen kartlar da bunu kullanır. Kullanıcı "tüm radyuslar aynı olsun" dedi.
                   Antrenman kartı = dials.Barbell (halter; SessionLoop döngüsü kaldırıldı — kullanıcı "çok kötü" dedi, 7 gün
-                  dilimi de "dandik"): bu haftanın programdaki spor saatleri (routine category/kind "sport" ya da başlık
+                  dilimi de "dandik"; düz yandan görünüş de "hoş değil" → izometrik: bar sol alttan sağ üste, plakalar
+                  kalınlığı olan disk, uzaktan yakına çizilir, boş plakalar opak): bu haftanın programdaki spor saatleri (routine category/kind "sport" ya da başlık
                   "Antrenman…", gün başına bir seans; today._fill_sport) her biri bir plaka çifti, içten dışa haftanın
                   sırasıyla (ilk seans en büyük). Yapılan (antrenman girilmiş ya da spor alışkanlığı işaretli) plaka yeşil
                   dolu, yarım = alt yarısı, sıradaki beyaz kesikli, kaçırılan soluk kırmızı, ileridekiler soluk kesikli;
-                  yeni dolan plaka kolun ucundan kayarak takılır. Ortada "2/3", altında today.tonnage (bu hafta tekrar ×
-                  kilo, "8,6 t kaldırdın") + geçen hafta; plan dışı antrenman en uçta ince plaka + "+1 plan dışı". Altında
+                  yeni dolan plaka kolun ucundan kayarak takılır. Ortada yalnızca "2/3" (kaldırılan tonaj
+                  "8,6 t kaldırdın" + geçen hafta denendi, kullanıcı sevmedi, kaldırıldı); plan dışı antrenman en uçta ince plaka + "+1 plan dışı". Altında
                   seans çipleri (gün · program adı, küçük plaka ikonu). Plan yoksa spor alışkanlığının haftalık hedefi
                   kadar adsız plaka, o da yoksa boş bar "plan yok" (tıkla = Program). Plakaya / çipe tıkla = o günün spor
                   alışkanlığını hc.cycle (ileri tarih yok sayılır), o alışkanlığın satırı listede çıkmaz. Beslenme kartı:

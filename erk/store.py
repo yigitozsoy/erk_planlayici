@@ -175,6 +175,10 @@ class Store(QObject):
                     self.data[c] = [x for x in v if isinstance(x, dict)]
             # bu sürümün tanımadığı bölümler (daha yeni bir sürüm yazmış olabilir) olduğu gibi korunur
             self._extra = {k: v for k, v in loaded.items() if k not in COLLECTIONS}
+            # eski komut satırı events.people'ı liste yazıyordu; form ve okuyucular metin bekler
+            for ev in self.data["events"]:
+                if isinstance(ev.get("people"), list):
+                    ev["people"] = ", ".join(str(x) for x in ev["people"] if x)
         self._daily_backup()
 
     def _daily_backup(self):

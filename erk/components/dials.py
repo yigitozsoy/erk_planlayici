@@ -2,16 +2,26 @@
 Barbell (haftanın PLANLI antrenmanları bir halterin plakaları) ve MacroBars (makro çubukları). Değer değişince kısa
 bir animasyonla ilerler (QVariantAnimation, OutCubic); aynı değerle yenilemede yeniden oynamaz."""
 
+import math
+
 from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QPointF, QVariantAnimation, QEasingCurve
-from PyQt6.QtGui import QPainter, QPen, QFont, QColor
+from PyQt6.QtGui import (QPainter, QPen, QFont, QColor, QLinearGradient, QRadialGradient, QPolygonF,
+                         QPainterPath, QTransform)
 from PyQt6.QtWidgets import QWidget
 
-from ..theme import theme, qcolor
+from ..theme import theme, qcolor, is_dark
 
 # makro renkleri (mor yok): protein kırmızı, karbonhidrat yeşil, yağ sarı
 MACRO_COLORS = {"protein": "#ef5350", "carbs": "#4caf72", "fat": "#f2c14e"}
 # bütçe grupları için sıralı renkler
 SERIES = ("#4f86e0", "#e8873a", "#4caf72", "#f2c14e", "#1fc7b6", "#ef5350", "#ff4fa3", "#9aa0a6", "#8d6e63")
+
+
+def _mix(a, b, k):
+    """a'dan b'ye k oranında karışım (opak)."""
+    a, b = QColor(a), QColor(b)
+    return QColor(int(a.red() + (b.red() - a.red()) * k), int(a.green() + (b.green() - a.green()) * k),
+                  int(a.blue() + (b.blue() - a.blue()) * k))
 
 
 def _anim(owner, ms, cb):
@@ -119,14 +129,12 @@ class Barbell(QWidget):
     en içte ve en büyük). sessions = [{label, tip, value 0/0.5/1, state}] — state: done / half / next / missed / future.
     Yapılan plaka dolu yeşil (yarım = alt yarısı dolu), sıradaki beyaz kesikli çerçeve, kaçırılan soluk kırmızı
     çerçeve, ileridekiler soluk kesikli. extra > 0: plan dışı antrenman en uçta ince yarı saydam plaka.
-    Ortada büyük "2/3" (barın üstünde), altında sub / sub2 (ör. bu hafta kaldırılan toplam ağırlık).
+    İzometrik çizilir (bar sol alttan sağ üste; plakalar kalınlığı olan disk). Sol üstte büyük "2/3", altında sub.
     Yeni dolan plakalar kolun ucundan kayarak yerine takılır. Plakaya tıkla → session_clicked(i); boş yere → clicked."""
     session_clicked = pyqtSignal(int)
     clicked = pyqtSignal()
 
-    H = 150          # yükseklik
-    GAP = 104        # iki yaka arasındaki boşluk (ortadaki yazı)
-    HMAX, HMIN = 100, 46
+    H = 160          # yükseklik
 
     def __init__(self, color="#45b36b", parent=None):
         super().__init__(parent)
@@ -183,31 +191,114 @@ class Barbell(QWidget):
         self._k = float(v)
         self.update()
 
-    # -------------------------------------------------- geometri
-    def _plates(self):
-        """[(i, QRectF sol, QRectF sağ)] + ek plaka (sol, sağ) ya da None."""
+    # -------------------------------------------------- geometri (izometrik)
+    # Bar sol alttan sağ üste uzanır (D yönü = uzak). Plaka = kalınlığı olan disk: yüzleri, küçük ekseni D boyunca
+    # olan elips (oran K). Model koordinatında merkez (0, 0); _xf() widget'a sığdırır (ölçek + öteleme).
+    ANG = 24.0
+    K = 0.46
+    R_MAX, R_MIN = 42.0, 24.0
+    G = 44.0                                     # merkezden yakaya (tutma yeri yarısı)
+
+    @property
+    def _dn(self):
+        a = math.radians(self.ANG)
+        return QPointF(math.cos(a), -math.sin(a)), QPointF(math.sin(a), math.cos(a))
+
+    def _layout(self):
+        """Eksen boyunca yerleşim: [(i, s, yarı kalınlık, R)], ek plaka (s, yk, R) ya da None, kol ucu."""
         n = len(self.sessions)
-        cx, cy = self.width() / 2, 78.0
-        g = self.GAP / 2 + 8          # yakanın dış yüzü
-        w = 18.0 if n <= 3 else max(9.0, 18.0 - (n - 3) * 2.2)
-        step = min(16.0, (self.HMAX - self.HMIN) / max(1, n - 1)) if n > 1 else 0.0
-        out, x = [], g + 2
+        t = 13.0 if n <= 3 else max(7.0, 13.0 - (n - 3) * 1.6)
+        step = min(7.0, (self.R_MAX - self.R_MIN) / max(1, n - 1)) if n > 1 else 0.0
+        s = self.G + 7.0
+        out = []
         for i in range(n):
-            h = self.HMAX - i * step
-            out.append((i, QRectF(cx - x - w, cy - h / 2, w, h), QRectF(cx + x, cy - h / 2, w, h)))
-            x += w + 3
+            out.append((i, s + t / 2, t / 2, self.R_MAX - i * step))
+            s += t + 3
         ext = None
         if self.extra:
-            ext = (QRectF(cx - x - 8, cy - 20, 8, 40), QRectF(cx + x, cy - 20, 8, 40))
-            x += 11
-        return out, ext, x
+            ext = (s + 3, 3.0, 20.0)
+            s += 9
+        return out, ext, s + 16
+
+    def _ell_box(self, c, r):
+        """Yüz elipsinin (yarı eksenler: D boyunca K·r, N boyunca r) sınır kutusu."""
+        d, n = self._dn
+        ex = math.hypot(self.K * r * d.x(), r * n.x())
+        ey = math.hypot(self.K * r * d.y(), r * n.y())
+        return QRectF(c.x() - ex, c.y() - ey, 2 * ex, 2 * ey)
+
+    def _xf(self):
+        """Model → widget dönüşümü (bar + plakalar sığsın; sol üst köşe yazıya kalır)."""
+        d, _n = self._dn
+        plates, ext, tip = self._layout()
+        box = QRectF()
+        for sg in (-1, 1):
+            box = box.united(self._ell_box(d * (sg * tip), 7))
+            for _i, s, ht, r in plates:
+                box = box.united(self._ell_box(d * (sg * s), r))
+        box = box.united(QRectF(-1, self.R_MAX + 4, 2, 10))          # gölge payı
+        W, H = self.width(), self.height()
+        k = min(1.0, (W - 24) / max(1.0, box.width()), (H - 10) / max(1.0, box.height()))
+        tr = QTransform()
+        tr.translate(W / 2 + 10 - box.center().x() * k, H / 2 + 2 - box.center().y() * k)
+        tr.scale(k, k)
+        return tr
+
+    def _plates(self):
+        """[(i, yakın plaka kutusu, uzak plaka kutusu)] (widget koordinatı), ek plaka kutuları ya da None, kol ucu."""
+        d, _n = self._dn
+        tr = self._xf()
+        plates, ext, tip = self._layout()
+        out = [(i, tr.mapRect(self._ell_box(d * -s, r).adjusted(-3, -3, 3, 3)),
+                tr.mapRect(self._ell_box(d * s, r).adjusted(-3, -3, 3, 3))) for i, s, ht, r in plates]
+        e = None
+        if ext:
+            e = (tr.mapRect(self._ell_box(d * -ext[0], ext[2])), tr.mapRect(self._ell_box(d * ext[0], ext[2])))
+        return out, e, tip
+
+    def _disc_path(self, s, ht, r):
+        """Diskin model koordinatındaki şekli: arka yüz + yan bant + ön yüz."""
+        d, n = self._dn
+        path = QPainterPath()
+        for c in (d * (s + ht), d * (s - ht)):
+            e = QPainterPath()
+            e.addEllipse(QPointF(0, 0), self.K * r, r)
+            tr = QTransform()
+            tr.translate(c.x(), c.y())
+            tr.rotate(-self.ANG)
+            path = path.united(tr.map(e))
+        back, front = d * (s + ht), d * (s - ht)
+        band = QPainterPath()
+        band.addPolygon(QPolygonF([back - n * r, front - n * r, front + n * r, back + n * r]))
+        return path.united(band)
+
+    def _shapes(self):
+        """[(s, i, yol)] en öndekinden (s küçük) arkaya; i = -1 ek plaka. Widget koordinatında."""
+        tr = self._xf()
+        plates, ext, _tip = self._layout()
+        out = []
+        for i, s, ht, r in plates:
+            for sg in (1, -1):
+                out.append((sg * s, i, tr.map(self._disc_path(sg * s, ht, r))))
+        if ext:
+            for sg in (1, -1):
+                out.append((sg * ext[0], -1, tr.map(self._disc_path(sg * ext[0], ext[1], ext[2]))))
+        out.sort(key=lambda x: x[0])
+        return out
 
     def _index_at(self, pt):
-        plates, _e, _x = self._plates()
-        for i, a, b in plates:
-            if a.adjusted(-2, -2, 2, 2).contains(pt) or b.adjusted(-2, -2, 2, 2).contains(pt):
+        """Görünen (en üstte çizilen) plaka: yakından uzağa ilk kapsayan."""
+        for _s, i, path in self._shapes():
+            if path.contains(QPointF(pt)):
                 return i
         return -1
+
+    def _hit_point(self, i):
+        """Plaka i'nin kesin görünen bir noktası (yakın taraftaki ön yüzün alt kenarı)."""
+        d, n = self._dn
+        plates, _e, _t = self._layout()
+        _i, s, ht, r = plates[i]
+        return self._xf().map(d * (-s - ht) + n * (r - 2))
 
     # -------------------------------------------------- fare
     def mouseMoveEvent(self, e):
@@ -230,104 +321,198 @@ class Barbell(QWidget):
         elif self.rect().contains(e.position().toPoint()):
             self.clicked.emit()
 
-    # -------------------------------------------------- çizim
-    def _plate(self, p, r, s, hov, slide):
-        st = s.get("state")
-        v = float(s.get("value") or 0)
+    # -------------------------------------------------- çizim (izometrik)
+    @staticmethod
+    def _metal(dark):
+        return QColor("#8d9299") if dark else QColor("#9aa0a7")
+
+    def _ellipse(self, p, c, r):
+        d, _n = self._dn
+        p.save()
+        p.translate(c)
+        p.rotate(-self.ANG)
+        p.drawEllipse(QPointF(0, 0), self.K * r, r)
+        p.restore()
+
+    def _shade(self, c, r, base, hi=145, lo=170):
+        """N boyunca (üstten alta) silindir degradesi."""
+        _d, n = self._dn
+        g = QLinearGradient(c - n * r, c + n * r)
+        g.setColorAt(0.0, base.darker(115))
+        g.setColorAt(0.25, base.lighter(hi))
+        g.setColorAt(0.6, base)
+        g.setColorAt(1.0, base.darker(lo))
+        return g
+
+    def _tube(self, p, s1, s2, r, base):
+        """s1'den s2'ye silindir gövdesi (uçları elemanların altında kalır)."""
+        d, n = self._dn
+        a, b = d * s1, d * s2
+        poly = QPolygonF([a - n * r, b - n * r, b + n * r, a + n * r])
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self._shade((a + b) / 2, r, base))
+        p.drawPolygon(poly)
+
+    def _disc(self, p, s, ht, r, face, side, pen=None, ghost=False):
+        """Kalınlığı olan disk: arka yüz + yan bant + ön (yakın) yüz. face / side: QColor ya da fırça."""
+        d, n = self._dn
+        back, front = d * (s + ht), d * (s - ht)
+        p.setPen(Qt.PenStyle.NoPen if pen is None else pen)
+        p.setBrush(side)
+        self._ellipse(p, back, r)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawPolygon(QPolygonF([back - n * r, front - n * r, front + n * r, back + n * r]))
+        if pen is not None:
+            p.setPen(pen)
+            p.drawLine(back - n * r, front - n * r)
+            p.drawLine(back + n * r, front + n * r)
+        p.setBrush(face)
+        p.setPen(Qt.PenStyle.NoPen if pen is None else pen)
+        self._ellipse(p, front, r)
+        return front
+
+    def _plate(self, p, s, ht, r, sess, hov, dark):
+        st = sess.get("state")
+        v = float(sess.get("value") or 0)
         col = QColor(self.color)
         if hov:
-            col = col.lighter(118)
-        if slide:
-            r = r.translated(slide, 0)
-        p.setPen(Qt.PenStyle.NoPen)
-        if v >= 1:
-            p.setBrush(col)
-            p.drawRoundedRect(r, 3, 3)
-        elif v > 0:                              # yarım: alt yarısı dolu
-            p.setBrush(col)
-            p.save()
-            p.setClipRect(QRectF(r.left() - 1, r.center().y(), r.width() + 2, r.height()))
-            p.drawRoundedRect(r, 3, 3)
-            p.restore()
-            pen = QPen(col, 1.5)
-            p.setPen(pen)
+            col = col.lighter(116)
+        d, n = self._dn
+        metal = self._metal(dark)
+        if v > 0:
+            side = self._shade(d * s, r, col.darker(135), hi=120, lo=160)
+            front = d * (s - ht)
+            fg = QRadialGradient(front - n * (r * 0.35), r * 1.3)
+            fg.setColorAt(0.0, col.lighter(125))
+            fg.setColorAt(1.0, col.darker(118))
+            if v >= 1:
+                self._disc(p, s, ht, r, fg, side)
+            else:                                   # yarım: alt yarısı dolu, üstü soluk
+                card = qcolor("card")
+                gp = QPen(_mix(card, col, 0.7), 1.1)
+                self._disc(p, s, ht, r, _mix(card, col, 0.2), _mix(card, col, 0.14), gp)
+                p.save()
+                clip = QPainterPath()
+                clip.addPolygon(QPolygonF([front - d * 40, front + d * 40, front + d * 40 + n * (r + 2),
+                                           front - d * 40 + n * (r + 2)]))
+                p.setClipPath(clip)
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(fg)
+                self._ellipse(p, front, r)            # yalnızca ön yüzün alt yarısı dolar
+                p.restore()
+            # bumper kenarı: ön yüzde iç halka + parlak üst kenar
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(r.adjusted(0.75, 0.75, -0.75, -0.75), 3, 3)
+            p.setPen(QPen(QColor(0, 0, 0, 60), 1))
+            self._ellipse(p, front, r * 0.8)
+            p.setPen(QPen(QColor(255, 255, 255, 50), 1))
+            self._ellipse(p, front, r * 0.97)
+            hub_a = 255
         else:
             if st == "next":
-                pen = QPen(qcolor("text"), 1.5, Qt.PenStyle.DashLine)
+                c, style, k = qcolor("text"), Qt.PenStyle.DashLine, 0.07
             elif st == "missed":
-                c = qcolor("bad")
-                c.setAlpha(150)
-                pen = QPen(c, 1.5)
+                c, style, k = qcolor("bad"), Qt.PenStyle.SolidLine, 0.14
             else:
-                pen = QPen(qcolor("text3"), 1.2, Qt.PenStyle.DashLine)
-            if hov:
-                pen.setColor(qcolor("text"))
-            p.setPen(pen)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(r.adjusted(0.75, 0.75, -0.75, -0.75), 3, 3)
-            return
-        hub = QColor(0, 0, 0, 56)                # ortadaki delik çizgisi
+                c, style, k = qcolor("text3"), Qt.PenStyle.DashLine, 0.05
+            card = qcolor("card")
+            pc = QColor(qcolor("text") if hov else _mix(card, c, 0.75 if st == "missed" else 1.0))
+            face = _mix(card, c, k)
+            self._disc(p, s, ht, r, face, _mix(card, c, k * 0.6), QPen(pc, 1.2, style))
+            hub_a = 90
+        hm = QColor(metal)
+        hm.setAlpha(hub_a)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(hub)
-        p.drawRect(QRectF(r.center().x() - 1, r.top(), 2, r.height()))
+        p.setBrush(hm)
+        self._ellipse(p, d * (s - ht - 0.5), 8)
+        hm2 = QColor(0, 0, 0, int(hub_a * 0.45))
+        p.setBrush(hm2)
+        self._ellipse(p, d * (s - ht - 0.5), 5.2)
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        W = self.width()
-        cx, cy = W / 2, 78.0
-        plates, ext, reach = self._plates()
-        steel, sleeve, collar = qcolor("surface_hover"), qcolor("text3"), qcolor("text2")
-        g = self.GAP / 2
-        sl = max(reach + 16, g + 60)              # kolun dış ucu (merkezden)
-        sl = min(sl, W / 2 - 4)
+        dark = is_dark()
+        d, n = self._dn
+        plates, ext, tip = self._layout()
+        metal = self._metal(dark)
+        sleeve_r, shaft_r = 5.4, 2.6
+        p.save()
+        p.setTransform(self._xf())
+        # zemine düşen gölge (bar boyunca uzun, yumuşak)
+        p.save()
+        p.translate(QPointF(0, self.R_MAX + 8))
+        p.rotate(-self.ANG)
+        sh = QRadialGradient(QPointF(0, 0), 1.0)
+        sh.setColorAt(0.0, QColor(0, 0, 0, 110 if dark else 50))
+        sh.setColorAt(1.0, QColor(0, 0, 0, 0))
+        p.scale(tip * 1.05, 9)
         p.setPen(Qt.PenStyle.NoPen)
-        # bar (ortası ince, tırtıllı) + kollar + yakalar
-        p.setBrush(steel)
-        p.drawRoundedRect(QRectF(cx - g, cy - 3, 2 * g, 6), 2, 2)
-        k = QColor(steel).darker(130)
-        p.setBrush(k)
-        for dx in (-34, -28, 27, 33):
-            p.drawRect(QRectF(cx + dx, cy - 3, 1, 6))
-        c = QColor(sleeve)
-        c.setAlpha(150)
-        p.setBrush(c)
-        p.drawRoundedRect(QRectF(cx - sl, cy - 6, sl - g, 12), 2, 2)
-        p.drawRoundedRect(QRectF(cx + g, cy - 6, sl - g, 12), 2, 2)
-        p.setBrush(collar)
-        p.drawRoundedRect(QRectF(cx - g - 6, cy - 14, 6, 28), 1.5, 1.5)
-        p.drawRoundedRect(QRectF(cx + g, cy - 14, 6, 28), 1.5, 1.5)
-        # plakalar (yeni dolanlar dıştan kayarak gelir)
-        for i, a, b in plates:
-            s = self.sessions[i]
-            slide = (1.0 - self._k) * 46 if i in self._fresh else 0.0
-            self._plate(p, a, s, i == self._hover, -slide)
-            self._plate(p, b, s, i == self._hover, slide)
+        p.setBrush(sh)
+        p.drawEllipse(QPointF(0, 0), 1.0, 1.0)
+        p.restore()
+        # elemanlar uzaktan yakına (s büyükten küçüğe); aralarında bar parçası
+        fresh_off = {i: (1.0 - self._k) * 40 for i in self._fresh}
+        items = []                                    # (s, yarı kalınlık, çizim)
+        for i, s, ht, r in plates:
+            off = fresh_off.get(i, 0.0)
+            sess, hov = self.sessions[i], i == self._hover
+            items.append((s + off, ht, lambda s=s + off, ht=ht, r=r, sess=sess, hov=hov:
+                          self._plate(p, s, ht, r, sess, hov, dark)))
+            items.append((-s - off, ht, lambda s=-s - off, ht=ht, r=r, sess=sess, hov=hov:
+                          self._plate(p, s, ht, r, sess, hov, dark)))
         if ext:
-            col = QColor(self.color)
-            col.setAlpha(115)
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(col)
-            for r in ext:
-                p.drawRoundedRect(r, 2, 2)
-        # yazılar
+            ec = _mix(qcolor("card"), self.color, 0.6)
+            for sg in (1, -1):
+                items.append((sg * ext[0], ext[1], lambda s=sg * ext[0]: self._disc(
+                    p, s, ext[1], ext[2], ec, ec.darker(130))))
+        collar = QColor(metal).darker(112)
+        for sg in (1, -1):
+            items.append((sg * (self.G + 3.5), 3.5, lambda s=sg * (self.G + 3.5): self._disc(
+                p, s, 3.5, 10, self._shade(d * s, 10, collar), collar.darker(140))))
+        items.sort(key=lambda x: -x[0])
+        # uzak uç kapağı
+        cap = QColor(metal).darker(125)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(cap)
+        self._ellipse(p, d * tip, sleeve_r + 1)
+        prev = tip
+        for s, ht, draw in items:
+            a, b = prev, s + ht
+            if a > b:
+                r = shaft_r if abs((a + b) / 2) < self.G else sleeve_r
+                self._tube(p, a, b, r, metal if r == shaft_r else QColor(metal).lighter(106))
+                if r == shaft_r:                     # tırtıl: tutma yerinin iki yanında ince eğik çizgiler
+                    p.setPen(QPen(QColor(0, 0, 0, 75 if dark else 55), 0.7))
+                    for zs in (1, -1):
+                        z = 8.0
+                        while z < self.G - 6:
+                            if z > 14:
+                                c0 = d * (zs * z)
+                                p.drawLine(c0 - n * shaft_r + d * 1.2, c0 + n * shaft_r - d * 1.2)
+                            z += 2.4
+            draw()
+            prev = s - ht
+        self._tube(p, prev, -tip, sleeve_r, QColor(metal).lighter(106))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self._shade(d * -tip, sleeve_r + 1, cap.lighter(130)))
+        self._ellipse(p, d * -tip, sleeve_r + 1)       # yakın uç: kapak yüzü görünür
+        p.restore()
+        # yazılar: sol üst
         f = QFont(p.font())
         f.setPixelSize(28)
         f.setWeight(QFont.Weight.DemiBold)
         p.setFont(f)
         p.setPen(qcolor("text"))
-        p.drawText(QRectF(cx - g, 22, 2 * g, 44), Qt.AlignmentFlag.AlignCenter, self.text)
+        p.drawText(QRectF(2, 0, 120, 36), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), self.text)
         f.setPixelSize(11)
         f.setWeight(QFont.Weight.Normal)
         p.setFont(f)
-        if self.sub:
-            p.setPen(qcolor("text2"))
-            p.drawText(QRectF(cx - g - 30, 92, 2 * g + 60, 16), Qt.AlignmentFlag.AlignCenter, self.sub)
-        if self.sub2:
-            p.setPen(qcolor("text3"))
-            p.drawText(QRectF(cx - g - 30, 108, 2 * g + 60, 16), Qt.AlignmentFlag.AlignCenter, self.sub2)
+        y = 36
+        for txt, role in ((self.sub, "text2"), (self.sub2, "text3")):
+            if txt:
+                p.setPen(qcolor(role))
+                p.drawText(QRectF(3, y, 160, 16), int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter), txt)
+                y += 16
         p.end()
 
 

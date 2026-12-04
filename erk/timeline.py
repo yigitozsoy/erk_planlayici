@@ -3,11 +3,11 @@ Boş bir aralığa tıklanınca gap_clicked(başlangıç dk, bitiş dk, ekran ko
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QPointF
-from PyQt6.QtGui import QPainter, QPen, QColor, QFont, QFontMetrics
+from PyQt6.QtGui import QPainter, QPen, QColor, QFont, QFontMetrics, QPainterPath
 from PyQt6.QtWidgets import QWidget, QSizePolicy, QToolTip
 
 from .i18n import t
-from .theme import theme, qcolor, BAD
+from .theme import theme, qcolor, BAD, RADIUS
 
 MIN_GAP = 30          # bundan kısa boşluklar gösterilmez (dk)
 
@@ -129,14 +129,15 @@ class DayTimeline(QWidget):
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(track)
         p.drawRoundedRect(QRectF(self._x(self.h0 * 60), self.TOP, self._x(self.h1 * 60) - self._x(self.h0 * 60),
-                                 self.BAR), 8, 8)
+                                 self.BAR), RADIUS, RADIUS)
         # geçmiş saatler soluk
         if self.now is not None and self.now > self.h0 * 60:
             shade = QColor(qcolor("bg"))
             shade.setAlpha(120)
             p.setBrush(shade)
             p.drawRoundedRect(QRectF(self._x(self.h0 * 60), self.TOP,
-                                     self._x(min(self.now, self.h1 * 60)) - self._x(self.h0 * 60), self.BAR), 8, 8)
+                                     self._x(min(self.now, self.h1 * 60)) - self._x(self.h0 * 60), self.BAR),
+                               RADIUS, RADIUS)
         # boşluklar
         for g in self.gaps:
             r = self._rect(*g).adjusted(2, 4, -2, -4)
@@ -146,7 +147,7 @@ class DayTimeline(QWidget):
             hb = QColor(text)
             hb.setAlpha(22 if hov else 0)
             p.setBrush(hb)
-            p.drawRoundedRect(r, 6, 6)
+            p.drawRoundedRect(r, RADIUS, RADIUS)
             label = t("tl_free", d=fmt_dur(g[1] - g[0]))
             if fm.horizontalAdvance(label) + 10 < r.width():
                 p.setPen(text2 if hov else text3)
@@ -168,7 +169,7 @@ class DayTimeline(QWidget):
                 border = None
             p.setPen(QPen(border, 1) if border else Qt.PenStyle.NoPen)
             p.setBrush(bg)
-            p.drawRoundedRect(r, 6, 6)
+            p.drawRoundedRect(r, RADIUS, RADIUS)
             if r.width() > 26:
                 tr = r.adjusted(6, 3, -4, -3)
                 p.setPen(QColor(BAD) if imp else text)
@@ -245,7 +246,7 @@ class VTimeline(QWidget):
         self.setAcceptDrops(True)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.items, self.gaps, self.cols = [], [], {}
-        self.h0, self.h1 = 8, 20
+        self.h0, self.h1 = 0, 24       # tüm gün (kullanıcı 0-24 istedi); Bugün'de kart içinde kayar
         self.now = None
         self._hover = None
         self._drop_m = None
@@ -258,11 +259,6 @@ class VTimeline(QWidget):
     def set_items(self, items, now=None):
         self.items = sorted(items, key=lambda x: (x["start"], -x["end"]))
         self.now = now
-        h0, h1 = 8, 20
-        for x in self.items:
-            h0 = min(h0, x["start"] // 60)
-            h1 = max(h1, -(-x["end"] // 60))
-        self.h0, self.h1 = h0, min(24, h1)
         # çakışma sütunları: her kümedeki kutular yan yana
         self.cols, cluster, end = {}, [], -1
         for x in self.items + [None]:
@@ -335,7 +331,7 @@ class VTimeline(QWidget):
             y = self._y(h * 60)
             p.setPen(QPen(line, 1))
             p.drawLine(QPointF(self.LEFT - 4, y), QPointF(self.width(), y))
-            if (h - self.h0) % 2 == 0 or self.h1 - self.h0 <= 8:
+            if h < self.h1:
                 p.setPen(text3)
                 p.drawText(QRectF(0, y - 8, self.LEFT - 10, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                            f"{h:02d}:00")
@@ -347,7 +343,7 @@ class VTimeline(QWidget):
             hb = QColor(text)
             hb.setAlpha(14)
             p.setBrush(hb)
-            p.drawRoundedRect(r, 6, 6)
+            p.drawRoundedRect(r, RADIUS, RADIUS)
             p.setPen(text2)
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, t("tl_free", d=fmt_dur(g[1] - g[0])) + " · +")
         dark = is_dark()
@@ -366,15 +362,17 @@ class VTimeline(QWidget):
                 bg = QColor(col)
                 bg.setAlpha(26 if hov else 0)
                 p.setBrush(bg)
-                p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+                p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), RADIUS, RADIUS)
             else:
                 bg = QColor(col)
                 bg.setAlpha((70 if hov else 52) if dark else (60 if hov else 40))
-                p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(bg)
-                p.drawRoundedRect(r, 4, 4)
-                p.setBrush(col)
-                p.drawRoundedRect(QRectF(r.left(), r.top(), 3, r.height()), 1.5, 1.5)
+                path = QPainterPath()
+                path.addRoundedRect(r, RADIUS, RADIUS)
+                p.save()
+                p.setClipPath(path)
+                p.fillRect(r, bg)
+                p.fillRect(QRectF(r.left(), r.top(), 3, r.height()), col)
+                p.restore()
             tr = r.adjusted(9, 3, -6, -2)
             fb = QFont(f)
             fb.setPixelSize(12)
@@ -472,8 +470,35 @@ class VTimeline(QWidget):
     def dragMoveEvent(self, e):
         if self._drop_data(e):
             self._drop_m = self._drop_min(e.position().y())
+            self._edge_scroll(e.position().toPoint())
             self.update()
             e.acceptProposedAction()
+
+    # ------------------------------------------------------------ kaydırma (kart içindeki QScrollArea)
+    def _area(self):
+        from PyQt6.QtWidgets import QScrollArea
+        w = self.parentWidget()
+        while w is not None and not isinstance(w, QScrollArea):
+            w = w.parentWidget()
+        return w
+
+    def scroll_to(self, m):
+        """m. dakika görünür alanın tepesinde olsun."""
+        sa = self._area()
+        if sa is not None:
+            sa.verticalScrollBar().setValue(int(self._y(max(self.h0 * 60, m)) - self.TOP))
+
+    def _edge_scroll(self, pos):
+        """Sürüklerken görünür alanın üst / alt kenarına gelince çizelge kayar (gece saatine de bırakılabilsin)."""
+        sa = self._area()
+        if sa is None:
+            return
+        y = self.mapTo(sa.viewport(), pos).y()
+        sb = sa.verticalScrollBar()
+        if y < 32:
+            sb.setValue(sb.value() - 16)
+        elif y > sa.viewport().height() - 32:
+            sb.setValue(sb.value() + 16)
 
     def dragLeaveEvent(self, e):
         self._drop_m = None
