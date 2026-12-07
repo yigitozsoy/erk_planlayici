@@ -114,6 +114,21 @@ def _section(text, top=10):
     return lbl
 
 
+class _FocusTile(QWidget):
+    """Odak kutusu; sağ alt köşede "odaktan çıkar" (×) düğmesi yerleşime girmez, kutuyu genişletmez."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("FocusTile")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.out = IconButton("close", t("focus_remove_tip"), 24, 16, role="text3", parent=self)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.out.move(self.width() - self.out.width() - 6, self.height() - self.out.height() - 8)
+        self.out.raise_()
+
+
 class TodayPage(Page):
     def __init__(self, store, win):
         super().__init__(store, win, "", "")
@@ -140,6 +155,7 @@ class TodayPage(Page):
         self.tl.item_menu.connect(lambda x, pos: item_menu(win, x["coll"], x["item"], pos))
         self.tl.gap_clicked.connect(self._gap)
         self.tl.dropped.connect(self._dropped)
+        self.tl.item_moved.connect(self._moved)
         # 0-24 çizelge kart içinde kayar (görünen ~14 saat); açılınca şimdiye kaydırılır. Geniş pencerede
         # yayılmasın (kullanıcı "bu kadar geniş olmasın" dedi): artan yer yan sütuna
         self.tl_area = QScrollArea()
@@ -264,7 +280,8 @@ class TodayPage(Page):
         h.setContentsMargins(18, 14, 16, 16)
         h.setSpacing(20)
         now = QWidget()
-        now.setFixedWidth(300)
+        now.setMinimumWidth(230)          # dar pencerede şerit taşmasın
+        now.setMaximumWidth(300)
         nv = QVBoxLayout(now)
         nv.setContentsMargins(0, 0, 0, 0)
         nv.setSpacing(6)
@@ -315,7 +332,8 @@ class TodayPage(Page):
         frow = QHBoxLayout()
         frow.setSpacing(12)
         self.deck = FocusDeck()
-        self.deck.setFixedWidth(340)
+        self.deck.setMinimumWidth(280)
+        self.deck.setMaximumWidth(340)
         self.deck.decided.connect(self._deck_decided)
         self.deck.opened.connect(lambda iid: self.store.get("tasks", iid) and edit_item(
             self.win, "tasks", self.store.get("tasks", iid)))
@@ -380,9 +398,7 @@ class TodayPage(Page):
     # ------------------------------------------------------------ odak
     def _focus_tile(self, task, td):
         win = self.win
-        tile = QWidget()
-        tile.setObjectName("FocusTile")
-        tile.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        tile = _FocusTile()
         v = QVBoxLayout(tile)
         v.setContentsMargins(4, 4, 10, 10)
         v.setSpacing(4)
@@ -393,7 +409,7 @@ class TodayPage(Page):
         area, g = goal_for(self.store, task)
         an, gt = t("area_" + area), (g.get("title") or "").strip() if g else ""
         text = an + (" · " + gt if gt and gt.casefold() != an.casefold() else "")
-        chip = QPushButton(text if len(text) <= 34 else text[:33] + "…")
+        chip = QPushButton(text if len(text) <= 26 else text[:25] + "…")     # tamamı ipucunda
         chip.setObjectName("SmallPill")
         chip.setCursor(Qt.CursorShape.PointingHandCursor)
         chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -404,8 +420,22 @@ class TodayPage(Page):
         row.setContentsMargins(8, 0, 0, 0)
         row.addWidget(chip)
         row.addStretch(1)
+        row.addSpacing(18)                 # sağ alt köşedeki çıkar düğmesine yer
+        tile.out.clicked.connect(lambda _=False, iid=task["id"]: self._unfocus(iid))
         v.addLayout(row)
         return tile
+
+    def _unfocus(self, iid):
+        """Odaktan çıkar (iş silinmez, listesinde kalır; geri alınabilir). Deste yeniden açılır."""
+        s = self.store
+        tk = s.get("tasks", iid)
+        if tk is None:
+            return
+        old = tk.get("focus")
+        self._skipped[1].add(iid)          # hemen destede yeniden çıkmasın
+        s.update("tasks", iid, focus=None)
+        self.win.toast(t("focus_removed", t=tk.get("title", "")), t("undo"),
+                       lambda: s.update("tasks", iid, focus=old))
 
     def _fill_focus(self, s, td):
         clear_layout(self.focus_box)
@@ -514,6 +544,62 @@ class TodayPage(Page):
         else:
             fields["end"] = None
         self.store.update(coll, iid, **fields)
+
+    def _moved(self, x, a, b):
+        """Çizelgede kutu sürüklendi / uzatıldı: yeni saati kayda yaz (geri alınabilir). Tekrarlayan program
+        kaydında sorar: yalnızca bugün (o gün atlanır + tek günlük kopya) ya da her hafta."""
+        s, td, coll, it = self.store, day_today(), x["coll"], x["item"]
+        if s.get(coll, it.get("id")) is None:
+            return
+        end = hhmm(min(24 * 60 - 1, b))
+        title = x.get("title") or it.get("title", "")
+        msg = t("tl_moved", t=title, a=hhmm(a), b=end)
+        if coll == "routine":
+            iso = td.isoformat()
+            fields = {"start": hhmm(a), "end": end}
+            if it.get("from") == iso and it.get("until") == iso:
+                self._apply_move(coll, it["id"], fields, msg)
+                return
+            from PyQt6.QtWidgets import QMenu
+            from PyQt6.QtGui import QAction, QCursor
+            m = QMenu(self)
+            head = QAction(t("tl_move_repeat", a=hhmm(a), b=end), m)
+            head.setEnabled(False)
+            m.addAction(head)
+            m.addSeparator()
+            only = m.addAction(t("tl_move_today"))
+            every = m.addAction(t("tl_move_every"))
+            got = m.exec(QCursor.pos())
+            if got is every:
+                self._apply_move(coll, it["id"], fields, msg)
+            elif got is only:
+                self._move_routine_today(it, td, fields, msg)
+            return
+
+        dflt = 30 if coll == "tasks" else 60
+        fields = {"time": hhmm(a), "end": end}
+        if not it.get("end") and b - a == dflt:          # süresi hiç yazılmamıştı: öyle kalsın
+            fields["end"] = None
+        self._apply_move(coll, it["id"], fields, msg)
+
+    def _apply_move(self, coll, iid, fields, msg):
+        s = self.store
+        old = {k: (s.get(coll, iid) or {}).get(k) for k in fields}
+        s.update(coll, iid, **fields)
+        self.win.toast(msg, t("undo"), lambda: s.update(coll, iid, **old))
+
+    def _move_routine_today(self, r, td, fields, msg):
+        """Tekrarlayan program kaydı yalnızca bugün kayar: bugün atlanır, yerine tek günlük kopya açılır."""
+        s, iso = self.store, td.isoformat()
+        old_skip = list(r.get("skip") or [])
+        s.update("routine", r["id"], skip=old_skip + [iso])
+        keep = {k: v for k, v in r.items() if k not in ("id", "created", "skip", "days", "from", "until")}
+        cp = s.add("routine", keep | fields | {"days": [td.weekday()], "from": iso, "until": iso})
+
+        def undo():
+            s.delete("routine", cp["id"])
+            s.update("routine", r["id"], skip=old_skip)
+        self.win.toast(msg, t("undo"), undo)
 
     def _blocks_for(self, s, td):
         from ..desk_widget import today_agenda

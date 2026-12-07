@@ -93,7 +93,10 @@ erk/
                   şimdi-90 dk'ya, sürüklerken kenarda kendiliğinden kayar), en fazla 460 px geniş. Odak seçimi =
                   components/deck.FocusDeck (kart destesi: sağa sürükle odak, sola geç, aşağı yarına; düğme + ← → ↓;
                   odak 3 olunca gizlenir; adaylar geciken → bugün saatsiz → saatli → tarihsiz). Bugün'ün yan listesinde
-                  "Bugün" rozeti yok (task_row today_badge=False). Sağ sütun sırası: Beslenme, Antrenman, …
+                  "Bugün" rozeti yok (task_row today_badge=False). Çizelgede kutuyu sürükle = saati kayar, alt kenarı
+                  çek = bitiş (VTimeline.item_moved, 15 dk, Esc vazgeçer; today._moved geri alınabilir; tekrarlayan program
+                  kaydında menü: Yalnızca bugün = skip + tek günlük kopya / Her hafta). Odak kutusunun sağ alt köşesinde ×
+                  = odaktan çıkar (iş silinmez, _FocusTile). Sağ sütun sırası: Beslenme, Antrenman, …
                   Köşe yuvarlaklığı TEK ölçü: theme.RADIUS = 10 (kart, düğme, çip, blok, giriş, menü), RADIUS_SM = 6
                   (rozet, ipucu); elle çizilen kartlar da bunu kullanır. Kullanıcı "tüm radyuslar aynı olsun" dedi.
                   Antrenman kartı = dials.Barbell (halter; SessionLoop döngüsü kaldırıldı — kullanıcı "çok kötü" dedi, 7 gün

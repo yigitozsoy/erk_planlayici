@@ -7,7 +7,7 @@ from PyQt6.QtGui import QPainter, QPen, QColor, QFont, QFontMetrics, QPainterPat
 from PyQt6.QtWidgets import QWidget, QSizePolicy, QToolTip
 
 from .i18n import t
-from .theme import theme, qcolor, BAD, RADIUS
+from .theme import theme, qcolor, BAD, RADIUS, RADIUS_SM
 
 MIN_GAP = 30          # bundan kısa boşluklar gösterilmez (dk)
 
@@ -230,8 +230,11 @@ class VTimeline(QWidget):
     kırmızı, görev = kesikli), çakışanlar yan yana, geçmiş kutular soluk, şu an kırmızı çizgi.
     items: dict(start, end (dk), title, sub, kind, important, coll, item).
     Kutuya tıkla → item_clicked(dict); sağ tık → item_menu(dict, QPoint); boş saate tıkla → gap_clicked(a, b, QPoint)
-    (fareyle gelince boşluk kesikli çizilir); bir görev satırı (DRAG_MIME "tasks:id") bırakılınca dropped(coll, id, dk)."""
+    (fareyle gelince boşluk kesikli çizilir); bir görev satırı (DRAG_MIME "tasks:id") bırakılınca dropped(coll, id, dk).
+    Kutuyu sürükle = saatini kaydır, alt kenarından çek = bitişini değiştir (15 dk adım, Esc vazgeçer) →
+    item_moved(dict, başlangıç dk, bitiş dk)."""
     item_clicked = pyqtSignal(object)
+    item_moved = pyqtSignal(object, int, int)
     item_menu = pyqtSignal(object, object)
     gap_clicked = pyqtSignal(int, int, object)
     dropped = pyqtSignal(str, str, int)
@@ -250,6 +253,9 @@ class VTimeline(QWidget):
         self.now = None
         self._hover = None
         self._drop_m = None
+        self._press = None        # dict(x, y, mode "move" | "resize") — sol tuş bir kutuda basılı
+        self._drag = None         # (x, yeni başlangıç, yeni bitiş) — sürükleme sürüyor
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setFixedHeight(self._height())
         theme.bind(self, lambda w: w.update())
 
@@ -259,6 +265,7 @@ class VTimeline(QWidget):
     def set_items(self, items, now=None):
         self.items = sorted(items, key=lambda x: (x["start"], -x["end"]))
         self.now = now
+        self._press = self._drag = None          # kayıtlar yenilendi: süren sürükleme geçersiz
         # çakışma sütunları: her kümedeki kutular yan yana
         self.cols, cluster, end = {}, [], -1
         for x in self.items + [None]:
@@ -295,12 +302,21 @@ class VTimeline(QWidget):
     def _m(self, y):
         return self.h0 * 60 + (y - self.TOP) / self.PPH * 60
 
-    def _rect(self, x):
+    def _rect(self, x, a=None, b=None):
         k, n = self.cols.get(id(x), (0, 1))
         left, w = self.LEFT + 4, self.width() - self.LEFT - 6
         cw = w / max(1, n)
-        y0, y1 = self._y(x["start"]), self._y(x["end"])
+        y0, y1 = self._y(x["start"] if a is None else a), self._y(x["end"] if b is None else b)
         return QRectF(left + k * cw + (2 if k else 0), y0 + 1, cw - (2 if n > 1 else 0), max(14.0, y1 - y0 - 2))
+
+    @staticmethod
+    def movable(x):
+        return x.get("coll") in ("tasks", "routine", "events", "exams") and x.get("item") is not None
+
+    def _on_edge(self, x, pos):
+        """Kutunun alt kenarı (bitişi çekmek için)."""
+        r = self._rect(x)
+        return r.height() >= 22 and r.bottom() - 6 <= pos.y() <= r.bottom() + 1
 
     def _gap_rect(self, g):
         return QRectF(self.LEFT + 4, self._y(g[0]) + 2, self.width() - self.LEFT - 6, self._y(g[1]) - self._y(g[0]) - 4)
@@ -347,13 +363,18 @@ class VTimeline(QWidget):
             p.setPen(text2)
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, t("tl_free", d=fmt_dur(g[1] - g[0])) + " · +")
         dark = is_dark()
-        for x in self.items:
-            r = self._rect(x)
+        dragged = self._drag[0] if self._drag else None
+        if dragged is not None:              # eski yeri: kesikli hayalet
+            p.setPen(QPen(text3, 1, Qt.PenStyle.DashLine))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(self._rect(dragged).adjusted(0.5, 0.5, -0.5, -0.5), RADIUS, RADIUS)
+        for x in sorted(self.items, key=lambda z: z is dragged):     # sürüklenen en üstte
+            r = self._rect(x, self._drag[1], self._drag[2]) if x is dragged else self._rect(x)
             imp = x.get("important")
             kind = x.get("kind") or "task"
             col = QColor(BAD) if imp else QColor(block_color(kind))
-            hov = self._hover == ("item", x)
-            past = self.now is not None and x["end"] <= self.now
+            hov = self._hover == ("item", x) or x is dragged
+            past = self.now is not None and x["end"] <= self.now and x is not dragged
             p.setOpacity(0.45 if past and not hov else 1.0)
             if kind == "task" and not imp:
                 c = QColor(col)
@@ -385,7 +406,8 @@ class VTimeline(QWidget):
             if tr.height() >= 28:
                 p.setFont(f)
                 p.setPen(text2)
-                sub = f"{hhmm(x['start'])}–{hhmm(x['end'])}" + (f" · {x['sub']}" if x.get("sub") else "")
+                a, b = (self._drag[1], self._drag[2]) if x is dragged else (x["start"], x["end"])
+                sub = f"{hhmm(a)}–{hhmm(b)}" + (f" · {x['sub']}" if x.get("sub") else "")
                 p.drawText(QRectF(tr.left(), tr.top() + 16, tr.width(), 14),
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                            fm.elidedText(sub, Qt.TextElideMode.ElideRight, int(tr.width())))
@@ -399,30 +421,74 @@ class VTimeline(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(BAD))
             p.drawEllipse(QPointF(self.LEFT - 2, y), 4, 4)
-        # bırakma göstergesi
-        if self._drop_m is not None:
-            y = self._y(self._drop_m)
+        # bırakma göstergesi (görev satırı ya da sürüklenen kutu)
+        if self._drop_m is not None or self._drag:
+            if self._drag:
+                y = self._y(self._drag[1] if self._press["mode"] == "move" else self._drag[2])
+                lbl = f"{hhmm(self._drag[1])}–{hhmm(self._drag[2])}"
+            else:
+                y = self._y(self._drop_m)
+                lbl = hhmm(self._drop_m)
             p.setPen(QPen(text, 1.5))
             p.drawLine(QPointF(self.LEFT + 4, y), QPointF(self.width(), y))
-            lbl = hhmm(self._drop_m)
             bw = fm.horizontalAdvance(lbl) + 12
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(text)
-            p.drawRoundedRect(QRectF(self.LEFT + 6, y - 9, bw, 18), 9, 9)
+            # sürüklenen kutuda etiket kutunun dışında: taşırken çizginin üstünde, uzatırken altında
+            dy = -9 if not self._drag else (-21 if self._press["mode"] == "move" else 3)
+            pill = QRectF(self.width() - bw - 4 if self._drag else self.LEFT + 6, y + dy, bw, 18)
+            p.drawRoundedRect(pill, RADIUS_SM, RADIUS_SM)
             p.setPen(qcolor("bg"))
-            p.drawText(QRectF(self.LEFT + 6, y - 9, bw, 18), Qt.AlignmentFlag.AlignCenter, lbl)
+            p.drawText(pill, Qt.AlignmentFlag.AlignCenter, lbl)
         p.end()
 
     # ------------------------------------------------------------ fare
-    def mouseMoveEvent(self, e):
+    def mousePressEvent(self, e):
         h = self._hit(e.position().toPoint())
+        if e.button() == Qt.MouseButton.LeftButton and h and h[0] == "item" and self.movable(h[1]):
+            x = h[1]
+            self._press = dict(x=x, y=e.position().y(),
+                               mode="resize" if self._on_edge(x, e.position()) else "move")
+            QToolTip.hideText()
+
+    def _drag_to(self, y):
+        """Basılan kutunun fare y'sine göre yeni (başlangıç, bitiş): 15 dk adım, 0-24 içinde."""
+        pr = self._press
+        x = pr["x"]
+        dm = int(round((y - pr["y"]) / self.PPH * 60 / 15.0)) * 15
+        a, b = x["start"], x["end"]
+        lo, hi = self.h0 * 60, self.h1 * 60
+        if pr["mode"] == "resize":
+            return a, max(a + 15, min(hi, b + dm))
+        dur = b - a
+        a = max(lo, min(hi - dur, a + dm))
+        return a, a + dur
+
+    def mouseMoveEvent(self, e):
+        if self._press is not None:
+            pos = e.position()
+            if self._drag is None and abs(pos.y() - self._press["y"]) < 5:
+                return
+            if self._drag is None:
+                self.setCursor(Qt.CursorShape.SizeVerCursor if self._press["mode"] == "resize"
+                               else Qt.CursorShape.ClosedHandCursor)
+            a, b = self._drag_to(pos.y())
+            self._drag = (self._press["x"], a, b)
+            self._edge_scroll(pos.toPoint())
+            self.update()
+            return
+        h = self._hit(e.position().toPoint())
+        edge = bool(h and h[0] == "item" and self.movable(h[1]) and self._on_edge(h[1], e.position()))
+        self.setCursor(Qt.CursorShape.SizeVerCursor if edge else
+                       Qt.CursorShape.PointingHandCursor if h else Qt.CursorShape.ArrowCursor)
         if h != self._hover:
             self._hover = h
-            self.setCursor(Qt.CursorShape.PointingHandCursor if h else Qt.CursorShape.ArrowCursor)
             self.update()
             if h and h[0] == "item":
                 x = h[1]
                 tip = f"{hhmm(x['start'])}–{hhmm(x['end'])}  {x['title']}" + (chr(10) + x["sub"] if x.get("sub") else "")
+                if self.movable(x):
+                    tip += chr(10) + t("tl_move_tip")
                 QToolTip.showText(e.globalPosition().toPoint(), tip, self)
             elif h:
                 QToolTip.showText(e.globalPosition().toPoint(),
@@ -434,7 +500,31 @@ class VTimeline(QWidget):
         self._hover = None
         self.update()
 
+    def cancel_drag(self):
+        """Esc: sürükleme iptal, kutu yerine döner."""
+        self._press, self._drag = None, None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.update()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_Escape and self._press is not None:
+            self.cancel_drag()
+            return
+        super().keyPressEvent(e)
+
     def mouseReleaseEvent(self, e):
+        if self._press is not None and e.button() == Qt.MouseButton.LeftButton:
+            pr, drag = self._press, self._drag
+            self._press, self._drag = None, None
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.update()
+            if drag is not None:
+                x, a, b = drag
+                if (a, b) != (x["start"], x["end"]):
+                    self.item_moved.emit(x, a, b)
+                return
+            self.item_clicked.emit(pr["x"])
+            return
         h = self._hit(e.position().toPoint())
         if not h:
             return

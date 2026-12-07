@@ -317,14 +317,15 @@ def today_agenda(s, td):
                             sub=t("cat_" + (tk.get("category") or "personal")), coll="tasks", item=tk))
     for ev in s.all("events"):
         if parse_date(ev.get("date")) == td:
-            out.append(dict(start=ev.get("time") or "", end="", title=ev.get("title", ""),
+            out.append(dict(start=ev.get("time") or "", end=ev.get("end") or "", title=ev.get("title", ""),
                             sub=" · ".join(x for x in (ev.get("people"), ev.get("place")) if x) or t("cat_social"),
                             coll="events", item=ev))
     courses = {c["id"]: c for c in s.all("courses")}
     for ex in s.all("exams"):
         if parse_date(ex.get("date")) == td:
             c = courses.get(ex.get("course"), {})
-            out.append(dict(start="", end="", title=f"{c.get('name', '')} · {ex.get('name', '')}", sub=t("exam"),
+            out.append(dict(start="", end=ex.get("end") or "", title=f"{c.get('name', '')} · {ex.get('name', '')}",
+                            sub=t("exam"),
                             coll="exams", item=ex))
     out.sort(key=lambda a: a["start"] or "99:99")
     return out

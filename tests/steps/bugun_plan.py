@@ -199,6 +199,103 @@ def _deck(ctx):
     assert all(i in was for i in ids)
 
 
+@step("Bugün: çizelgede kutuyu sürükle / uzat (+ geri al, Esc), tekrarlayan kayıt yalnızca bugün, odaktan çıkar")
+def _tl_move(ctx):
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    from PyQt6.QtCore import QEvent, QPointF, Qt
+    from PyQt6.QtGui import QMouseEvent
+    from PyQt6.QtTest import QTest
+    from erk.i18n import t
+    from erk.widgets import IconButton
+    td = date.today()
+    tk = store.add("tasks", dict(title="Sürükleme denemesi", due=td.isoformat(), time="03:00", end="04:00"))
+    win.show_page("today")
+    _pump(app, 3)
+    today = win.pages["today"]
+    tl = today.tl
+
+    def block():
+        return next(x for x in tl.items if x.get("item", {}).get("id") == tk["id"])
+
+    def mouse(kind, pos):
+        btn = Qt.MouseButton.LeftButton if kind != QEvent.Type.MouseMove else Qt.MouseButton.NoButton
+        held = Qt.MouseButton.NoButton if kind == QEvent.Type.MouseButtonRelease else Qt.MouseButton.LeftButton
+        app.sendEvent(tl, QMouseEvent(kind, QPointF(pos), tl.mapToGlobal(QPointF(pos)), btn, held,
+                                      Qt.KeyboardModifier.NoModifier))
+
+    def drag(p0, dy):
+        mouse(QEvent.Type.MouseButtonPress, p0)
+        mouse(QEvent.Type.MouseMove, p0 + QPointF(0, dy / 2))
+        mouse(QEvent.Type.MouseMove, p0 + QPointF(0, dy))
+        mouse(QEvent.Type.MouseButtonRelease, p0 + QPointF(0, dy))
+        _pump(app, 2)
+
+    # gövdeden 1,5 saat aşağı → 04:30-05:30 (süre korunur)
+    r = tl._rect(block())
+    drag(r.center(), tl.PPH * 1.5)
+    x = store.get("tasks", tk["id"])
+    assert (x["time"], x["end"]) == ("04:30", "05:30"), x
+    # geri al düğmesi (toast) eski saate döndürür
+    win.toast_w._cb()
+    _pump(app, 2)
+    x = store.get("tasks", tk["id"])
+    assert (x["time"], x["end"]) == ("03:00", "04:00"), x
+    # alt kenarı çek → yalnızca bitiş değişir
+    r = tl._rect(block())
+    drag(QPointF(r.center().x(), r.bottom() - 2), tl.PPH)
+    x = store.get("tasks", tk["id"])
+    assert (x["time"], x["end"]) == ("03:00", "05:00"), x
+    # Esc: vazgeç, yazılmaz
+    r = tl._rect(block())
+    mouse(QEvent.Type.MouseButtonPress, r.center())
+    mouse(QEvent.Type.MouseMove, r.center() + QPointF(0, tl.PPH))
+    assert tl._drag is not None
+    QTest.keyClick(tl, Qt.Key.Key_Escape)
+    mouse(QEvent.Type.MouseButtonRelease, r.center() + QPointF(0, tl.PPH))
+    _pump(app, 2)
+    assert store.get("tasks", tk["id"])["time"] == "03:00"
+    # kıpırdamadan bırakmak = tıklamak (form açılır, sürükleme yazılmaz)
+    opened = []
+    tl.item_clicked.connect(opened.append)
+    tl.item_moved.connect(lambda *a: opened.append("moved"))
+    import erk.pages.today as tmod
+    orig = tmod.edit_item
+    tmod.edit_item = lambda *a, **k: None
+    try:
+        r = tl._rect(block())
+        mouse(QEvent.Type.MouseButtonPress, r.center())
+        mouse(QEvent.Type.MouseMove, r.center() + QPointF(0, 2))
+        mouse(QEvent.Type.MouseButtonRelease, r.center() + QPointF(0, 2))
+    finally:
+        tmod.edit_item = orig
+    assert len(opened) == 1 and isinstance(opened[0], dict) and opened[0]["item"]["id"] == tk["id"]
+    # tekrarlayan program kaydı yalnızca bugün: o gün atlanır, tek günlük kopya açılır; geri al ikisini de siler
+    rt = store.add("routine", dict(title="Haftalık deneme", days=[td.weekday()], start="02:00", end="03:00"))
+    today._move_routine_today(rt, td, {"start": "02:30", "end": "03:30"}, "x")
+    cp = [r for r in store.routine_for(td) if r["title"] == "Haftalık deneme"]
+    assert len(cp) == 1 and cp[0]["id"] != rt["id"] and cp[0]["start"] == "02:30", cp
+    assert td.isoformat() in store.get("routine", rt["id"])["skip"]
+    assert store.routine_for(td + timedelta(days=7)) and \
+        any(r["id"] == rt["id"] for r in store.routine_for(td + timedelta(days=7)))
+    win.toast_w._cb()
+    assert not store.get("routine", rt["id"])["skip"] and not store.get("routine", cp[0]["id"])
+    store.delete("routine", rt["id"])
+    # odaktan çıkar: X düğmesi, iş silinmez, geri alınır
+    store.update("tasks", tk["id"], focus=td.isoformat())
+    _pump(app, 3)
+    btns = [b for b in today.strip.findChildren(IconButton) if b.toolTip() == t("focus_remove_tip") and b.isVisible()]
+    assert btns, "odaktan çıkar düğmesi yok"
+    n_focus = len(today.focus_tasks)
+    btns[[x["id"] for x in today.focus_tasks].index(tk["id"])].click()
+    _pump(app, 3)
+    assert store.get("tasks", tk["id"]) and not store.get("tasks", tk["id"]).get("focus")
+    assert len(today.focus_tasks) == n_focus - 1
+    win.toast_w._cb()
+    assert store.get("tasks", tk["id"])["focus"] == td.isoformat()
+    store.delete("tasks", tk["id"])
+    _pump(app, 2)
+
+
 @step("Bugün takvimi: işaretler, gün seçimi, ay değiştirme · kategori ikonları")
 def _calendar(ctx):
     win, app, store = ctx["win"], ctx["app"], ctx["store"]
