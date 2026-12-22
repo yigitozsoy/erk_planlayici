@@ -3,14 +3,15 @@
 from datetime import timedelta
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QMenu
+from PyQt6.QtWidgets import QWidget, QHBoxLayout, QVBoxLayout, QPushButton, QLabel, QSpinBox
 
+from .glass import Menu
 from .config import day_today
 from .components import sub_label
 from .i18n import t
 from .store import num, parse_date
 from .theme import theme
-from .widgets import IconButton
+from .widgets import IconButton, ThemedDialog
 
 TIMER_PRESETS = (25, 45, 60, 90)
 
@@ -50,6 +51,81 @@ class ClockPill(QPushButton):
         self.win.show_page("education" if st.get("kind") == "study" else "mind")
 
 
+class OverrunDialog(ThemedDialog):
+    """Kronometre clock_max_h saati geçti ve duraklatıldı: ne kadarı gerçek çalışmaydı?"""
+
+    def __init__(self, win, elapsed):
+        super().__init__(win, t("clock_over_title"))
+        self.win, self.clock = win, win.clock
+        st = self.clock.state or {}
+        label = st.get("label") or t("clock_" + (st.get("kind") or "study"))
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 20, 24, 16)
+        v.setSpacing(10)
+        h = QLabel(t("clock_over_title"))
+        h.setStyleSheet("font-size: 17px; font-weight: 700;")
+        v.addWidget(h)
+        msg = QLabel(t("clock_over_msg", x=label, d=_fmt_minutes(elapsed / 60)))
+        msg.setWordWrap(True)
+        v.addWidget(msg)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(QLabel(t("clock_over_real")))
+        self.sp = QSpinBox()
+        self.sp.setRange(1, max(1, int(elapsed // 60)))
+        self.sp.setSingleStep(15)
+        self.sp.setSuffix(" " + t("dur_m", m="").strip())
+        from .clock import block_min
+        self.sp.setValue(min(block_min(), int(elapsed // 60)))
+        self.sp.setFixedWidth(110)
+        row.addWidget(self.sp)
+        row.addStretch(1)
+        v.addLayout(row)
+        btns = QHBoxLayout()
+        btns.setSpacing(8)
+        for key, fn, primary in (("clock_over_drop", self._drop, False), ("clock_over_keep", self._resume, False),
+                                 ("clock_over_all", self._all, False), ("clock_over_save", self._save, True)):
+            b = QPushButton(t(key))
+            b.setObjectName("Primary" if primary else "Pill")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(fn)
+            btns.addWidget(b)
+            if key == "clock_over_drop":
+                btns.addStretch(1)
+        v.addLayout(btns)
+
+    def _save(self):
+        self.clock.stop_at(self.sp.value())
+        self.accept()
+
+    def _all(self):
+        self.clock.stop()
+        self.accept()
+
+    def _drop(self):
+        self.clock.cancel()
+        self.accept()
+
+    def _resume(self):
+        self.clock.resume()
+        self.accept()
+
+
+def ask_overrun(win, elapsed):
+    """Clock.overrun'a bağlı: pencereyi açar (modal değil; uygulama arka plandaysa da beklemede kalır)."""
+    old = getattr(win, "_overrun_dlg", None)
+    if old is not None:
+        try:
+            old.close()
+        except RuntimeError:
+            pass
+    d = OverrunDialog(win, elapsed)
+    d.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+    win._overrun_dlg = d
+    d.open()
+    return d
+
+
 class CourseClock(QWidget):
     """Ders kartında: boştayken bugünkü / haftalık süre + kronometre / zamanlayıcı; çalışırken süre + duraklat / bitir."""
 
@@ -80,7 +156,7 @@ class CourseClock(QWidget):
         self._sync()
 
     def _timer_menu(self):
-        m = QMenu(self)
+        m = Menu(self)
         for mins in TIMER_PRESETS:
             m.addAction(t("dur_m", m=mins), lambda mins=mins: self.clock.start(
                 "study", self.c["id"], "timer", mins, label=self.c.get("name", "")))

@@ -1,11 +1,11 @@
-"""Ortak küçük bileşenler (gamma / delta ile aynı görünüm)."""
+"""Ortak küçük bileşenler (kamug ile aynı görünüm)."""
 import ctypes
 
 from PyQt6.QtCore import Qt, pyqtSignal, QPropertyAnimation, pyqtProperty, QRectF, QPointF, QTimer
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QToolButton, QWidget, QDialog, QLabel, QHBoxLayout, QPushButton
 
-from .theme import theme, current_name
+from .theme import theme, current_name, qcolor
 
 
 class IconButton(QToolButton):
@@ -105,13 +105,38 @@ class Divider(QWidget):
             self.setFixedHeight(1)
 
 
+class NavItem(QPushButton):
+    """Sol menü satırı; seçiliyken solunda Windows 11'deki gibi kısa dikey vurgu çizgisi."""
+
+    def __init__(self, text, icon_name, parent=None):
+        super().__init__("   " + text.replace("&", "&&"), parent)
+        self.setObjectName("NavItem")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.setFixedHeight(34)
+        theme.icon(self, icon_name, "text", 18)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.isChecked():
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(qcolor("text"))
+            p.drawRoundedRect(QRectF(0, self.height() / 2 - 8, 3, 16), 1.5, 1.5)
+
+
 class Toast(QWidget):
     """Altta beliren bilgi şeridi (YouTube'daki "Kaydedildi · Geri al" gibi), isteğe bağlı düğmeyle."""
 
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("Toast")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._glass = None
+        self._live = QTimer(self)               # altındaki sayfa kayarsa / değişirse cam da değişsin
+        self._live.setInterval(120)
+        self._live.timeout.connect(self._shoot)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(16, 6, 8, 6)
         lay.setSpacing(12)
@@ -140,9 +165,25 @@ class Toast(QWidget):
             self.layout().setContentsMargins(16, 6, 8, 6)
         self.adjustSize()
         self.reposition()
-        self.show()
         self.raise_()
+        self._shoot()
+        self.show()
+        self._live.start()
         self._timer.start(ms or (6000 if action else 2200))
+
+    def _shoot(self):
+        from . import glass
+        self._glass = glass.render(glass.under(self))
+        self.update()
+
+    def hideEvent(self, e):
+        self._live.stop()
+        super().hideEvent(e)
+
+    def paintEvent(self, _e):
+        if self._glass is not None:
+            p = QPainter(self)
+            p.drawImage(0, 0, self._glass)
 
     def reposition(self):
         par = self.parentWidget()

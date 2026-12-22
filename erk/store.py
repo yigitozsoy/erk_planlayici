@@ -42,6 +42,8 @@ Koleksiyonlar (her kayıt bir dict, "id" alanı otomatik):
   places       harita         kind (province | country | city), key (plaka / iso3 / şehir adı), name, iso, lon, lat,
                status (been | want), date, note (pages/places.py; Kütüphane > Harita; telefona gitmez)
   wishlist     alınacaklar    name, price, category, link, bought, bought_at, note, source ("notion" = içe alındı)
+  links        bağlantılar    url, title, site, kind (video | article | site), list (later | bookmark), folder, image,
+               minutes, done, done_at, note, img_tried (links.py; Kütüphane > Sonra / Yer imleri; telefona gitmez)
   wheel        hayat çarkı   month (YYYY-MM), scores {hayat alanı: 1-10}, sample
 """
 import copy
@@ -60,7 +62,7 @@ from .config import DATA_FILE, BACKUP_DIR, prefs
 COLLECTIONS = ("tasks", "routine", "courses", "exams", "workouts", "projects", "events", "birthdays",
                "transactions", "debts", "investments", "notes", "days", "habits", "meals", "accounts",
                "recurring", "goals", "wheel", "transcript", "media", "templates", "body", "lifts",
-               "mood", "sleep", "sessions", "wishlist", "cv", "bucket", "places", "foods", "lift_goals")
+               "mood", "sleep", "sessions", "wishlist", "cv", "bucket", "places", "foods", "lift_goals", "links")
 
 CATEGORIES = ("education", "work", "sport", "social", "finance", "personal")
 

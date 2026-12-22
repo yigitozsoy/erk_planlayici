@@ -7,17 +7,19 @@ import ctypes
 from ctypes import wintypes
 from datetime import datetime, timedelta
 
-from PyQt6.QtCore import Qt, QTimer, QRectF, QPoint, pyqtSignal
-from PyQt6.QtGui import QPainter, QAction, QActionGroup, QGuiApplication, QColor
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QMenu
+from PyQt6.QtCore import Qt, QTimer, QPoint, pyqtSignal
+from PyQt6.QtGui import QPainter, QAction, QActionGroup, QGuiApplication
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel
 
+from . import glass
+from .glass import Menu
 from .config import day_today
 from .components import Row, ProgressBar, ElideLabel, clear_layout
 from .config import prefs
 from .forms import edit_item
 from .i18n import t, due_badge, WEEKDAYS_LONG, MONTHS_LONG
 from .store import parse_date, week_start
-from .theme import theme, qcolor, tinted_logo, RADIUS
+from .theme import theme, tinted_logo
 from .widgets import IconButton
 
 SECTIONS = ("now", "program", "todo", "upcoming", "sport")
@@ -145,11 +147,7 @@ class DeskWidget(QWidget):
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        c = QColor(qcolor("card"))
-        c.setAlphaF(max(0.35, min(1.0, float(prefs.get("desk_opacity", 0.94)))))
-        p.setPen(qcolor("divider"))
-        p.setBrush(c)
-        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), RADIUS, RADIUS)
+        glass.paint_live(p, self.rect(), max(0.35, min(1.0, float(prefs.get("desk_opacity", 0.94)))))
 
     def remove(self):
         """Kullanıcı widget'ı kaldırdı (uygulama kapanırken gelen close'dan farklı: tercih yalnızca burada kapanır)."""
@@ -163,7 +161,7 @@ class DeskWidget(QWidget):
 
     # ------------------------------------------------------------ menü
     def _menu(self, pos):
-        m = QMenu(self)
+        m = Menu(self)
         a = QAction(t("desk_open"), m)
         a.triggered.connect(self.win.bring_front)
         m.addAction(a)

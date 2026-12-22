@@ -3,8 +3,9 @@ import calendar
 
 from PyQt6.QtGui import QCursor
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QMenu, QInputDialog
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QInputDialog
 
+from ..glass import Menu
 from .. import budget
 from ..components import Card, Row, SegmentRing, SERIES, sub_label
 from ..components.charts import ProgressBar
@@ -83,7 +84,7 @@ class BudgetCard(Card):
         self.legend.addStretch(1)
 
     def _add_menu(self):
-        m = QMenu(self)
+        m = Menu(self)
         have = budget.caps()
         for g, _cats in budget.GROUPS:
             if g == "subs":
@@ -146,7 +147,7 @@ class BudgetCard(Card):
                      (fmt_money(tot_s) if tot_s else ""))
 
     def _row_menu(self, g, pos):
-        m = QMenu(self)
+        m = Menu(self)
         m.addAction(t("budget_set")).triggered.connect(lambda: self.ask_cap(g))
         if g in budget.caps():
             m.addAction(t("budget_remove")).triggered.connect(lambda: (budget.set_cap(g, 0), self.refresh()))

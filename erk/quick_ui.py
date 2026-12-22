@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import QVBoxLayout, QHBoxLayout, QLineEdit, QLabel, QPushBu
 
 from .i18n import t, fmt_day, fmt_money
 from .quick import parse_for, repeat_label
-from .widgets import ThemedDialog
+from .glass import GlassDialog
 
 
 def describe(store, coll, data):
@@ -31,7 +31,7 @@ def describe(store, coll, data):
     return out
 
 
-class QuickDialog(ThemedDialog):
+class QuickDialog(GlassDialog):
     def __init__(self, win):
         super().__init__(win, t("qc_title"))
         self.win = win

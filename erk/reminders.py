@@ -7,10 +7,10 @@ kaçan ama henüz başlamamış olanlar açılınca hemen gelir; başlamış ola
 from datetime import datetime, timedelta
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtGui import QGuiApplication, QPainter
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton
 
-from . import sounds
+from . import glass, sounds
 from .components import sub_label
 from .config import prefs
 from .i18n import t
@@ -115,6 +115,11 @@ class ReminderPopup(QWidget):
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             foot.addWidget(b)
         v.addLayout(foot)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        glass.paint_live(p, self.rect(), 0.93)
 
     def _snooze(self):
         self.snoozed.emit(self.r)

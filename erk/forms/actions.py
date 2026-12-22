@@ -1,7 +1,7 @@
 """Form kısayolları: edit_item, delete_item (geri al), item_menu, bind_row."""
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QMenu
 
+from ..glass import Menu
 from ..i18n import t
 from .dialog import FormDialog
 
@@ -32,7 +32,7 @@ def delete_item(win, coll, item):
 
 def item_menu(win, coll, item, pos, extra=()):
     """Sağ tık menüsü: [ek eylemler] · Düzenle · Sil."""
-    m = QMenu(win)
+    m = Menu(win)
     for text, cb in extra:
         a = QAction(text, m)
         a.triggered.connect(cb)

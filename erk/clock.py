@@ -5,6 +5,11 @@ duvar saatiyle tutulur: sayfalar yenilense ya da uygulama kapanıp açılsa da s
 Durdurunca (ya da zamanlayıcı bitince) "sessions" koleksiyonuna kayıt düşer; ders çalışmasıysa o gün dersin
 çalışma karesi (courses.study_days) de işaretlenir. Bir dakikadan kısa oturumlar kaydedilmez.
 
+Sınav kareleri: ders çalışmasının süresi dersin en yakın (puansız, tarihi geçmemiş, boş karesi olan) sınavına
+yazılır; her prefs study_block_min (varsayılan 75) dakika bir kare doldurur, artan dakika exams.study_carry'de
+birikir (fill_squares). Unutma koruması: kronometre prefs clock_max_h (varsayılan 4, 0 = kapalı) saati geçince
+duraklar ve overrun sinyali gelir (pencere sorar: hepsini / bir kısmını kaydet, kaydetme, devam et).
+
     sessions   date, kind (study | meditation), minutes, course, start ("HH:MM"), mode (stopwatch | timer)
 """
 import time
@@ -29,12 +34,14 @@ class Clock(QObject):
     changed = pyqtSignal()          # başla / dur / bitti / sıfırla
     ticked = pyqtSignal()           # çalışırken saniyede bir
     finished = pyqtSignal(object)   # kaydedilen oturum (ya da None)
+    overrun = pyqtSignal(float)     # kronometre çok uzun açık kaldı (saniye); duraklatıldı, kullanıcıya sorulur
 
     def __init__(self, store, parent=None, now=time.time):
         super().__init__(parent)
         self.store = store
         self.now = now
         self.state = dict(prefs.get("clock") or {}) or None
+        self.last_fill = None           # son kaydın doldurduğu sınav kareleri: (sınav, kare sayısı)
         self._t = QTimer(self)
         self._t.setInterval(500)
         self._t.timeout.connect(self._tick)
@@ -119,17 +126,27 @@ class Clock(QObject):
     def cancel(self):
         return self.stop(save=False)
 
+    def stop_at(self, minutes):
+        """Gerçekte çalışılan süreyi elle verip kaydet (açık unutulan kronometre için)."""
+        if not self.state:
+            return None
+        self.state["acc"] = max(0.0, float(minutes) * 60.0)
+        self.state["since"] = None
+        return self.stop()
+
     def _record(self, st, sec):
         rec = {"date": st.get("date") or day_of(datetime.now()).isoformat(), "kind": st.get("kind"),
                "minutes": round(sec / 60.0, 1), "start": st.get("started", ""), "mode": st.get("mode")}
         if st.get("ref"):
             rec["course"] = st["ref"]
         item = self.store.add("sessions", rec)
+        self.last_fill = None
         if st.get("kind") == "study" and st.get("ref"):
             c = self.store.get("courses", st["ref"])
             if c is not None:
                 days = sorted({d.isoformat() for d in day_set(c.get("study_days"))} | {rec["date"]})
                 self.store.update("courses", c["id"], study_days=days)
+                self.last_fill = fill_squares(self.store, c["id"], rec["minutes"], rec["date"])
         return item
 
     def _tick(self):
@@ -142,5 +159,58 @@ class Clock(QObject):
             sounds.play(prefs.get("reminder_sound", "chime"), int(prefs.get("reminder_volume", 70)) / 100)
             self.stop()
             return
+        if self.running() and self.state.get("mode") != "timer":
+            lim = float(prefs.get("clock_max_h", 4) or 0) * 3600
+            if lim > 0 and self.elapsed() >= float(self.state.get("ask_at") or lim):
+                self.state["ask_at"] = self.elapsed() + lim      # "devam et" derse bir süre daha sorma
+                self.pause()
+                self.overrun.emit(self.elapsed())
+                return
         if self.running():
             self.ticked.emit()
+
+
+def block_min():
+    return max(5, int(prefs.get("study_block_min", 75) or 75))
+
+
+def target_exam(store, course_id, date_iso):
+    """Dersin çalışma süresinin yazılacağı sınav: puansız, tarihi date_iso'dan önce değil, boş karesi olan en yakını."""
+    from .pages.edu_study import rows_of
+    from .store import parse_date
+    d0 = parse_date(date_iso)
+    best = None
+    for e in store.all("exams"):
+        if e.get("course") != course_id or e.get("score") not in (None, ""):
+            continue
+        d = parse_date(e.get("date"))
+        if d is None or (d0 and d < d0):
+            continue
+        rows = rows_of(e)
+        if not any(r["d"] < r["n"] for r in rows):
+            continue
+        if best is None or d < best[0]:
+            best = (d, e)
+    return best[1] if best else None
+
+
+def fill_squares(store, course_id, minutes, date_iso):
+    """minutes'ı sınavın birikmiş dakikasına ekler, her blok bir kare doldurur (satır sırasıyla).
+    → (sınav, doldurulan kare) ya da hedef sınav yoksa None."""
+    from .pages.edu_study import rows_of
+    from .store import num
+    e = target_exam(store, course_id, date_iso)
+    if e is None:
+        return None
+    total = num(e.get("study_carry")) + float(minutes or 0)
+    blk = block_min()
+    want, carry = int(total // blk), round(total % blk, 1)
+    rows, done = rows_of(e), 0
+    for r in rows:
+        while done < want and r["d"] < r["n"]:
+            r["d"] += 1
+            done += 1
+    if not any(r["d"] < r["n"] for r in rows):
+        carry = 0                                   # hepsi doldu: artan süre bir sonrakine taşınmaz
+    store.update("exams", e["id"], study=rows, study_goal=None, study_done=None, study_carry=carry or None)
+    return store.get("exams", e["id"]), done

@@ -11,7 +11,7 @@ kamug = oynatıcı, yazıt = toplantı tahtası + ekran alıntısı, erk = dashb
 günün planı hazır olsun diye yapıldı. Repo klasörü `Desktop\erk`, GitHub deposu `erk_planlayici`.
 Geliştiriciyle çalışma tarzı, tasarım zevki ve iş akışı kuralları **gamma (kamug) ile aynı**:
 `C:\Users\yigit\Documents\bilig\AGENTS.md` dosyasını oku (Türkçe yaz, makul varsayılanla ilerle,
-gri vurgu / AMOLED siyah, mor yok, YouTube görünümü, önce çalıştırıp doğrula, commit yalnızca istenince).
+gri vurgu / kamug'un Mica teması, mor yok, YouTube görünümü, önce çalıştırıp doğrula, commit yalnızca istenince).
 
 ## Çalıştırma / test
 ```powershell
@@ -60,13 +60,16 @@ erk/
                   defaults), fields (alan bileşenleri), dialog (FormDialog), actions (edit_item / delete_item / item_menu)
   components/     paket, aynı düzen: base (Page görünür olunca yenilenir, Card, Row, button / sub_label /
                   clear_layout = layout boşaltmanın TEK yeri), stats, charts (ChipBar dahil), month_calendar, daygrid, flow
-  theme.py        gamma paletleri + kart/rozet stilleri; sayı kutusu okları assets/spin_*.svg (theme.spin_img)
-                  Pencere stili prefs ui_style "erk" | "mac" (Seçenekler > Genel > Görünüm): mac = theme.MAC renkleri
-                  (çeşit yalnızca koyu/açık seçer) + _mac_qss erk QSS'inin üstüne yazılır; titlebar.TrafficLight solda,
-                  Nav satırları 30 px ve ayırıcı yerine boşluk. Smoke: `--mac` bayrağı. Yazı tipi iki stilde de Segoe UI
-                  Variable (büyük başlıklar Display kesimi, theme.DISPLAY_FONT; mac'te tnum). Inter gömüldü, kullanıcı
-                  "çok kötü" dedi, kaldırıldı: başka yazı tipi gömme. mac yazı dizisi 11/12/13/15/22 px, en fazla 600. Kartlar sayfa renginde + ince çizgi; açık tema sıcak kirli
-                  beyaz (#fbfbfa). Tek canlı renk theme.mac_accent() = Seçenekler'deki vurgu (gri ise hiç yok).
+  theme.py        TEK tema: kamug'un Windows 11 (Fluent) + Mica görünümü, koyu (mica) ve açık (mica_light). Diğer renk
+                  çeşitleri ve macOS pencere stili kullanıcı isteğiyle silindi (2026-12-22), geri ekleme. tamga başlatıcısı
+                  eski adları (dark_gray, cream…) yazabilir: current_theme() koyu / açığa eşler. ctrl / ctrl_border =
+                  ince çerçeveli yarı saydam düğmeler. Üst çubuk 48 px, yazısız logo; sol menü zeminden ayrı kart (#Nav),
+                  satır widgets.NavItem. Yazı tipi Segoe UI Variable (Inter "çok kötü" bulundu: başka yazı tipi gömme).
+                  Sayı kutusu okları assets/spin_*.svg (theme.spin_img)
+  glass.py        liquid glass, YALNIZCA içeriğin üstünde yüzen parçalarda (kartlar düz): Menu (QMenu yerine hep bu),
+                  GlassPopup (tarih / saat), GlassDialog (Ctrl+K, Ctrl+N: başlıksız, dışına tıkla = kapat), Toast, konsol.
+                  capture (Windows'ta ekrandan) / under (kardeş widget'lar) → bulanık + kenarda kırılma + ton + ışıklı
+                  kenar. Uzun süre duran pencereler (hatırlatma, masaüstü widget'ı) paint_live: bulanıklık yok
   i18n.py         t() + biçimler; metinler erk/locales/tr.json, en.json (spec datas'ta). Yeni anahtar iki dosyaya da
   icons.py        Material yolları; kategori ikonları cat_education / cat_work / cat_sport takma adları (tek satırda değişir)
                   Bugün'deki ay takvimi: components.MonthCalendar + store.items_between(a, b)
@@ -97,7 +100,7 @@ erk/
                   çek = bitiş (VTimeline.item_moved, 15 dk, Esc vazgeçer; today._moved geri alınabilir; tekrarlayan program
                   kaydında menü: Yalnızca bugün = skip + tek günlük kopya / Her hafta). Odak kutusunun sağ alt köşesinde ×
                   = odaktan çıkar (iş silinmez, _FocusTile). Sağ sütun sırası: Beslenme, Antrenman, …
-                  Köşe yuvarlaklığı TEK ölçü: theme.RADIUS = 10 (kart, düğme, çip, blok, giriş, menü), RADIUS_SM = 6
+                  Köşe yuvarlaklığı TEK ölçü: theme.RADIUS = 8 (kart, düğme, çip, blok, giriş, menü), RADIUS_SM = 4
                   (rozet, ipucu); elle çizilen kartlar da bunu kullanır. Kullanıcı "tüm radyuslar aynı olsun" dedi.
                   Antrenman kartı = dials.Barbell (halter; SessionLoop döngüsü kaldırıldı — kullanıcı "çok kötü" dedi, 7 gün
                   dilimi de "dandik"; düz yandan görünüş de "hoş değil" → izometrik: bar sol alttan sağ üste, plakalar
@@ -248,6 +251,13 @@ erk/
   sayaç           clock.py: tek Clock (win.clock, durum prefs "clock" → yeniden başlatmada sürer), ≥60 sn "sessions"a
                   yazılır, ders çalışması courses.study_days'i işaretler. clock_ui: başlık çubuğunda ClockPill, ders
                   kartında CourseClock. Adı "pomodoro" değil (kullanıcı istemedi): kronometre + zamanlayıcı.
+  sayaç → kare    clock.fill_squares: ders kronometresi kaydı dersin en yakın puansız sınavının boş karesini doldurur
+                  (prefs study_block_min, varsayılan 75 dk / kare; artan dakika exams.study_carry). Kronometre
+                  prefs clock_max_h saati (varsayılan 4, 0 = kapalı) geçince duraklar, clock_ui.OverrunDialog sorar
+                  (zamanlayıcıda yok). İkisi de Seçenekler > Hatırlatıcılar'da.
+  bağlantılar     links.py + pages/links_view.py: Kütüphane'de Raf / Sonra izle·oku / Yer imleri çipleri (prefs lib_view),
+                  links koleksiyonu. Ctrl+V / + ile eklenir, başlık / görsel arka planda bir kez (YouTube oEmbed, yoksa og:;
+                  img_tried; elle yazılan başlık ezilmez). Telefona gitmez (smoke denetler).
   ekonomi         markets.py: Yahoo chart uç noktası (anahtarsız) + ECB yedeği, TL'ye çevrilir, prefs "prices"
                   önbelleği; yatırımda asset (kod / Yahoo sembolü) + qty → anlık değer (value_of, net_worth). Ekranda
                   pages/assets.AssetsCard (5 dk'da bir, yalnızca görünürken; offscreen / ERK_OFFLINE=1 ağa çıkmaz).

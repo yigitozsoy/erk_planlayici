@@ -297,9 +297,9 @@ def _persist(ctx):
 @step("tema değişimi (aydınlık ↔ karanlık)")
 def _theme(ctx):
     from erk.theme import theme
-    theme.apply("white")
+    theme.apply("light")
     _pump(ctx["app"])
-    theme.apply("amoled")
+    theme.apply("dark")
     _pump(ctx["app"])
 
 

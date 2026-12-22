@@ -10,8 +10,9 @@ from datetime import datetime, timedelta
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction, QKeySequence, QShortcut
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QWidget, QVBoxLayout, QMenu
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QWidget, QVBoxLayout
 
+from ..glass import Menu
 from ..config import day_today, day_of
 from ..components import Page, Card, Row, ResponsiveRow, ElideLabel, StatTile, TileGrid
 from ..config import prefs
@@ -558,7 +559,7 @@ class PlanPage(Page):
 def gap_menu(parent, win, a, b, pos):
     """Boş aralık: bugünün saatsiz işlerinden birini (ya da yeni bir görevi) bu saate koy."""
     s, td = win.store, day_today()
-    m = QMenu(parent)
+    m = Menu(parent)
     head = QAction(f"{hhmm(a)}–{hhmm(b)} · {t('tl_free', d=fmt_dur(b - a))}", m)
     head.setEnabled(False)
     m.addAction(head)

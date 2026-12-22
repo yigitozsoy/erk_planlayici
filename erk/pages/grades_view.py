@@ -9,8 +9,9 @@ TranscriptCard  dönem dönem transkript (tıkla aç / kapat), Excel'den al, + i
 from PyQt6.QtCore import Qt, QTimer, QRectF, pyqtSignal
 from PyQt6.QtGui import QPainter, QFont, QFontMetrics, QPainterPath
 from PyQt6.QtWidgets import (QWidget, QGridLayout, QHBoxLayout, QVBoxLayout, QLabel, QComboBox, QPushButton, QFrame,
-                             QInputDialog, QMessageBox, QFileDialog, QMenu, QToolTip)
+                             QInputDialog, QMessageBox, QFileDialog, QToolTip)
 
+from ..glass import Menu
 from .. import grades
 from ..components import Card, Row, button, sub_label
 from ..forms import edit_item, bind_row
@@ -200,7 +201,7 @@ class GradesCard(Card):
         self.refresh()
 
     def _more(self):
-        m = QMenu(self)
+        m = Menu(self)
         m.addAction(t("finish_sem"), self._finish)
         m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
 

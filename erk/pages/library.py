@@ -7,8 +7,9 @@ import webbrowser
 from PyQt6.QtCore import Qt, QRectF, QPointF, QSize, QTimer
 from PyQt6.QtGui import QPainter, QPixmap, QPainterPath, QIcon
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                             QListWidgetItem, QMenu)
+                             QListWidgetItem)
 
+from ..glass import Menu
 from .. import icons, library
 from ..config import IMAGES_DIR, prefs
 from ..components import Page, Card, ChipBar, StatTile, TileGrid, button
@@ -16,6 +17,9 @@ from ..forms import edit_item, delete_item
 from ..i18n import t
 from ..theme import theme, qcolor, color
 from ..widgets import ThemedDialog
+
+
+VIEWS = ("shelf", "later", "bookmark")
 
 
 def type_name(k):
@@ -74,7 +78,7 @@ def stars(r):
 
 def media_menu(win, m, pos):
     s = win.store
-    menu = QMenu(win)
+    menu = Menu(win)
     menu.addAction(t("edit"), lambda: edit_item(win, "media", m))
     if m.get("status") == "doing":
         menu.addAction(t("lib_bump"), lambda: library.bump(s, m))
@@ -278,6 +282,11 @@ class LibraryPage(Page):
     def __init__(self, store, win):
         super().__init__(store, win, t("nav_library"), t("library_sub"))
         self.b_add = self.action(t("lib_add"), self._add, primary=True, icon="add")
+        self.view = prefs.get("lib_view", "shelf")
+        if self.view not in VIEWS:
+            self.view = "shelf"
+        self.f_view = self.add(ChipBar([(k, t("lib_v_" + k)) for k in VIEWS], self.view))
+        self.f_view.changed.connect(self._set_view)
         self.t_books = StatTile(t("lib_books_year"))
         self.t_films = StatTile(t("lib_films_year"))
         self.t_series = StatTile(t("lib_series_year"))
@@ -298,11 +307,52 @@ class LibraryPage(Page):
         self.wall.menu.connect(lambda m, pos: media_menu(win, m, pos))
         self.card.layout().addWidget(self.wall)
         self.add(self.card)
+        from .links_view import LaterCard, BookmarksCard
+        self.later = self.add(LaterCard(win))
+        self.bookmarks = self.add(BookmarksCard(win))
+        self.shelf_widgets = (self.tiles, self.f_type, self.f_status, self.card)
+        from PyQt6.QtGui import QShortcut, QKeySequence
+        sc = QShortcut(QKeySequence.StandardKey.Paste, self)
+        sc.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        sc.activated.connect(self._paste)
+        self._show_view()
+
+    def _set_view(self, k):
+        self.view = k
+        prefs.set("lib_view", k)
+        self._show_view()
+        self.refresh()
+
+    def _show_view(self):
+        shelf = self.view == "shelf"
+        for w in self.shelf_widgets:
+            w.setVisible(shelf)
+        self.later.setVisible(self.view == "later")
+        self.bookmarks.setVisible(self.view == "bookmark")
+        self.b_add.setText(t("lib_add") if shelf else t("lk_add"))
+
+    def _paste(self):
+        """Ctrl+V: panodaki adresi Sonra / Yer imleri'ne doğrudan ekler (Raf'ta arama penceresini açar)."""
+        from .links_view import add_link, clipboard_url
+        url = clipboard_url()
+        if not url:
+            return
+        if self.view == "shelf":
+            add_media(self.win, "article", url)
+        else:
+            add_link(self.win, self.view, url, ask=False)
 
     def _add(self):
+        if self.view != "shelf":
+            from .links_view import add_link
+            return add_link(self.win, self.view)
         add_media(self.win, self.f_type.current if self.f_type.current != "all" else "book")
 
     def refresh(self):
+        if self.view == "later":
+            return self.later.refresh()
+        if self.view == "bookmark":
+            return self.bookmarks.refresh()
         s = self.store
         items = s.all("media")
         self.t_books.set(str(library.year_count(s, "book")))

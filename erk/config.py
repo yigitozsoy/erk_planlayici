@@ -37,7 +37,7 @@ def asset(name: str) -> str:
 
 DEFAULTS = {
     "language": "tr",
-    "theme": "amoled",
+    "theme": "mica",               # mica (koyu) | mica_light (açık); kamug ile aynı
     "accent": "gray",
     "name": "",                     # selamlamada görünen ad (boşsa yalnızca "Günaydın")
     "currency": "₺",

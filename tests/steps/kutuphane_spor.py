@@ -207,7 +207,14 @@ def _fitness(ctx):
     if isinstance(mv, ModelView):
         assert load_frames() is not None
         r = mv._rect()
-        assert mv.muscle_at(QPointF(r.center().x() - r.width() * 0.07, r.top() + r.height() * 0.235)) == "chest"
+        # göğsün yüksekliği modele göre: atletik model başsız olduğundan daha yukarıda
+        for key, y in (("athletic", 0.16), ("classic", 0.25)):
+            if load_frames(key) is None:
+                continue
+            mv.set_model(key)
+            r = mv._rect()
+            assert mv.muscle_at(QPointF(r.center().x() - r.width() * 0.07, r.top() + r.height() * y)) == "chest", key
+        mv.set_model(prefs.get("body_model", "athletic"))
         assert mv.muscle_at(QPointF(2, 2)) is None
     mv.turn_to(180)
     for _ in range(80):
@@ -350,6 +357,155 @@ def _mind(ctx):
         _pump(app, 6)
         win.grab().save(os.path.join(ctx["shots"], "education_clock.png"))
         clk.cancel()
+
+
+@step("kronometre: ders süresi sınav karelerini doldurur (75 dk, artan taşınır), unutulan kronometre sorulur")
+def _clock_squares(ctx):
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    from datetime import timedelta
+    from erk import clock as clock_mod
+    from erk.clock_ui import OverrunDialog
+    from erk.config import prefs, day_today
+    td = day_today()
+    c = store.add("courses", {"name": "Kare Dersi"})
+    far = store.add("exams", {"course": c["id"], "name": "Final", "date": (td + timedelta(days=30)).isoformat(),
+                              "study": [{"t": "A", "n": 2, "d": 0}, {"t": "B", "n": 2, "d": 0}]})
+    near = store.add("exams", {"course": c["id"], "name": "Vize", "date": (td + timedelta(days=5)).isoformat(),
+                               "study": [{"t": "A", "n": 2, "d": 0}, {"t": "B", "n": 1, "d": 0}]})
+    store.add("exams", {"course": c["id"], "name": "Quiz", "date": (td - timedelta(days=2)).isoformat(),
+                        "study": [{"t": "x", "n": 3, "d": 0}]})                       # geçmiş: seçilmez
+    assert clock_mod.target_exam(store, c["id"], td.isoformat())["id"] == near["id"]
+    e, n = clock_mod.fill_squares(store, c["id"], 100, td.isoformat())               # 1 kare, 25 dk artar
+    assert n == 1 and e["study"][0]["d"] == 1 and e["study_carry"] == 25, e
+    e, n = clock_mod.fill_squares(store, c["id"], 130, td.isoformat())               # 155 → 2 kare, hepsi doldu
+    assert n == 2 and [r["d"] for r in e["study"]] == [2, 1] and not e.get("study_carry"), e
+    assert clock_mod.target_exam(store, c["id"], td.isoformat())["id"] == far["id"]   # vize doldu → final
+    # gerçek sayaç: 80 dk ders → final'de 1 kare
+    clk = win.clock
+    clk.cancel()
+    now = [5000.0]
+    clk.now = lambda: now[0]
+    clk.start("study", c["id"], "stopwatch", label="Kare Dersi")
+    now[0] += 80 * 60
+    clk.stop()
+    _pump(app)
+    assert clk.last_fill and clk.last_fill[1] == 1 and store.get("exams", far["id"])["study"][0]["d"] == 1
+    # unutma koruması: clock_max_h saat sonra duraklar ve sorar
+    old = prefs.get("clock_max_h", 4)
+    prefs.set("clock_max_h", 1)
+    n0 = len(store.all("sessions"))
+    clk.start("study", c["id"], "stopwatch", label="Kare Dersi")
+    now[0] += 3601
+    clk._tick()
+    _pump(app)
+    assert not clk.running() and clk.active()
+    dlg = win._overrun_dlg
+    assert isinstance(dlg, OverrunDialog) and dlg.isVisible() and dlg.sp.maximum() == 60
+    if ctx["shots"]:
+        dlg.grab().save(os.path.join(ctx["shots"], "clock_overrun.png"))
+    dlg._resume()                                 # devam → bir saat daha sorulmaz
+    now[0] += 1800
+    clk._tick()
+    assert clk.running()
+    now[0] += 1900
+    clk._tick()
+    _pump(app)
+    assert not clk.running()
+    win._overrun_dlg.sp.setValue(30)
+    win._overrun_dlg._save()
+    _pump(app)
+    assert not clk.active() and len(store.all("sessions")) == n0 + 1
+    assert store.all("sessions")[-1]["minutes"] == 30.0, store.all("sessions")[-1]
+    # zamanlayıcıda koruma yok
+    clk.start("meditation", mode="timer", minutes=120)
+    now[0] += 3700
+    clk._tick()
+    assert clk.running()
+    clk.cancel()
+    prefs.set("clock_max_h", old)
+    import time as _time
+    clk.now = _time.time
+
+
+@step("bağlantılar: Sonra izle / oku + yer imleri (yapıştır, tür, bitti, klasör, başlık korunur), web'e gitmez")
+def _links(ctx):
+    import json
+    win, app, store = ctx["win"], ctx["app"], ctx["store"]
+    from erk import links as lk, web
+    from erk.config import prefs
+    from erk.pages.links_view import LinkCard, Fetcher, AddLinkDialog
+    assert lk.norm_url("bak şuna https://youtu.be/abc123).") == "https://youtu.be/abc123"
+    assert lk.norm_url("www.example.com/a") == "https://www.example.com/a" and lk.norm_url("merhaba") is None
+    assert lk.kind_of("https://www.youtube.com/watch?v=1") == "video"
+    assert lk.kind_of("https://medium.com/@x/some-long-post-title-123") == "article"
+    assert lk.kind_of("https://example.com") == "site"
+    v = lk.add(store, "https://www.youtube.com/watch?v=GIZLI_LINK_Q")
+    lk.add(store, "https://blog.example.com/2026/11/uzun-bir-yazi-basligi", minutes=7)
+    s = lk.add(store, "https://example.com")
+    assert lk.add(store, "https://example.com")["id"] == s["id"] and len(lk.later(store)) == 3     # aynı adres tek
+    b1 = lk.add(store, "https://docs.python.org/3/", "bookmark", folder="Kod")
+    lk.add(store, "https://news.ycombinator.com", "bookmark")
+    # arka plan sonucu: otomatik başlığın üstüne yazar, elle yazılanı korur
+    f = Fetcher(win)
+    f._done(v["id"], {"title": "Güzel video", "site": "Kanal", "kind": "video"})
+    assert store.get("links", v["id"])["title"] == "Güzel video" and store.get("links", v["id"])["img_tried"]
+    store.update("links", s["id"], title="Elle başlık")
+    f._done(s["id"], {"title": "Sayfa başlığı"})
+    assert store.get("links", s["id"])["title"] == "Elle başlık"
+    win.show_page("library")
+    _pump(app)
+    page = win.pages["library"]
+    page.f_view.select("later")
+    _pump(app)
+    assert prefs.get("lib_view") == "later" and page.later.isVisibleTo(page) and not page.card.isVisibleTo(page)
+    cards = page.later.grid.cards
+    assert len(cards) == 3 and all(isinstance(c, LinkCard) for c in cards)
+    page.later._set_filter("video")
+    _pump(app)
+    assert [c.x["id"] for c in page.later.grid.cards] == [v["id"]]
+    page.later.grid.cards[0].done.emit(True)
+    _pump(app)
+    page.refresh()
+    _pump(app)
+    assert store.get("links", v["id"])["done"] and len(page.later.grid.cards) == 2      # filtre "Hepsi"ne döner
+    page.later._set_filter("done")
+    _pump(app)
+    assert [c.x["id"] for c in page.later.grid.cards] == [v["id"]]
+    if ctx["shots"]:
+        store.update("links", v["id"], done=False)
+        page.later._set_filter("all")
+        win.resize(1280, 900)
+        _pump(app, 6)
+        win.grab().save(os.path.join(ctx["shots"], "library_later.png"))
+    # yer imleri: klasörlü / klasörsüz gruplar
+    page.f_view.select("bookmark")
+    _pump(app)
+    groups = lk.bookmarks(store)
+    assert list(groups) == ["Kod", ""] and groups["Kod"][0]["id"] == b1["id"]
+    assert page.bookmarks.isVisibleTo(page) and not page.later.isVisibleTo(page)
+    if ctx["shots"]:
+        _pump(app, 6)
+        win.grab().save(os.path.join(ctx["shots"], "library_bookmarks.png"))
+    # Ctrl+V: panodaki adres doğrudan eklenir
+    from PyQt6.QtGui import QGuiApplication
+    QGuiApplication.clipboard().setText("https://example.org/yeni")
+    page._paste()
+    _pump(app)
+    new = [x for x in store.all("links") if x["url"] == "https://example.org/yeni"]
+    assert new and new[0]["list"] == "bookmark", new
+    d = AddLinkDialog(win, "later", "olmayan")
+    d._ok()
+    assert d.url is None and d.err.isVisibleTo(d)
+    d.ed.setText("example.net")
+    d._ok()
+    assert d.url == "https://example.net"
+    d.deleteLater()
+    page.f_view.select("shelf")
+    _pump(app)
+    assert page.card.isVisibleTo(page) and not page.bookmarks.isVisibleTo(page)
+    # gizlilik: bağlantılar telefon sayfasına gitmez
+    txt = json.dumps(web.build_snapshot(store), ensure_ascii=False)
+    assert "GIZLI_LINK_Q" not in txt and '"links"' not in txt
 
 
 @step("ekonomi: anlık fiyat (sahte kaynak), yatırım değeri, net varlık, Varlıklarım kartı")

@@ -5,9 +5,10 @@ from datetime import timedelta
 
 from PyQt6.QtCore import Qt, pyqtSignal, QEvent, QMimeData, QTimer, QPoint
 from PyQt6.QtGui import QDrag, QAction, QCursor
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QApplication, QMenu,
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy, QApplication,
                              QScrollArea, QFrame)
 
+from ..glass import Menu
 from ..config import day_today
 from ..components import Page, Card, ResponsiveRow, sub_label
 from ..config import prefs
@@ -211,7 +212,7 @@ class SchedulePage(Page):
         return out
 
     def day_menu(self, d, pos):
-        m = QMenu(self)
+        m = Menu(self)
         head = QAction(f"{WEEKDAYS_LONG()[d.weekday()]}, {fmt_day_month(d)}", m)
         head.setEnabled(False)
         m.addAction(head)
@@ -297,7 +298,7 @@ class SchedulePage(Page):
 
     def _ask_routine(self, src, target):
         """Haftalık ders bırakılınca: yalnızca bu hafta mı, her hafta mı?"""
-        m = QMenu(self)
+        m = Menu(self)
         a_once = QAction(t("move_once", a=fmt_day_month(src), b=fmt_day_month(target)), m)
         a_week = QAction(t("move_every_week", d=WEEKDAYS_LONG()[target.weekday()]), m)
         m.addAction(a_once)
@@ -346,9 +347,9 @@ class SchedulePage(Page):
 
     def _habit_menu(self, habits, d, blk):
         """Günün alışkanlık kutusu: her alışkanlık işaretlenebilir satır (menü açık kalmaz, tıkla = tam / boş)."""
-        from PyQt6.QtWidgets import QMenu
+        from ..glass import Menu
         from .. import habits_core as hc
-        m = QMenu(self)
+        m = Menu(self)
         m.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         for h in habits:
             v = hc.state(h, d, self.store) or 0

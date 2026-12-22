@@ -323,6 +323,16 @@ def _schema(coll, store):
                 ("image", "f_wish_image", "image", None),
                 ("bought", "f_bought", "bool", None),
                 ("note", "f_note", "text", None)]
+    if coll == "links":
+        from .. import links as lk
+        return [("url", "f_link_url", "text", None),
+                ("title", "f_link_title", "text", None),
+                ("list", "f_link_list", "choice", [(k, t("lk_list_" + k)) for k in lk.LISTS]),
+                ("kind", "f_link_kind", "choice", [(k, t("lk_kind_" + k)) for k in lk.KINDS]),
+                ("folder", "f_link_folder", "combo", _with_used([], store, "links", "folder")),
+                ("image", "f_image", "image", None),
+                ("done", "f_link_done", "bool", None),
+                ("note", "f_note", "text", None)]
     if coll == "foods":
         return [("name", "f_food_name", "text", None),
                 ("kcal", "f_kcal100", "number?", None),
@@ -348,7 +358,7 @@ REQUIRED = {"tasks": "title", "routine": "title", "courses": "name", "exams": "c
             "transactions": "amount", "workouts": "date", "habits": "name", "meals": "name",
             "accounts": "name", "recurring": "name", "goals": "title", "transcript": "name", "media": "title",
             "lifts": "name", "lift_goals": "name", "wishlist": "name", "cv": "title", "bucket": "title", "places": "name",
-            "foods": "name"}
+            "foods": "name", "links": "url"}
 
 GOAL_HORIZONS = ("life", "y10", "y3", "year", "term", "action")
 
@@ -388,4 +398,5 @@ def defaults(coll):
         "goals": {"area": "growth", "horizon": "year"},
         "bucket": {"category": "experience"},
         "places": {"status": "want"},
+        "links": {"list": "later", "kind": "site"},
     }.get(coll, {})

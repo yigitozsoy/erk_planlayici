@@ -3,8 +3,9 @@ import os
 
 from PyQt6.QtCore import QObject
 from PyQt6.QtGui import QIcon, QAction
-from PyQt6.QtWidgets import QApplication, QSystemTrayIcon, QMenu
+from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
 
+from .glass import Menu
 from .config import asset
 from .i18n import t
 
@@ -23,7 +24,7 @@ class TrayIcon(QObject):
     def __init__(self, win):
         super().__init__(win)
         self.win = win
-        self.menu = QMenu(win)
+        self.menu = Menu(win)
         self.menu.aboutToShow.connect(self._fill_menu)
         self.icon = None
         if QSystemTrayIcon.isSystemTrayAvailable():

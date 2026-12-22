@@ -7,8 +7,9 @@ Telefon sayfasına GİTMEZ.
 from datetime import date
 
 from PyQt6.QtGui import QColor
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu
+from PyQt6.QtWidgets import QWidget, QVBoxLayout
 
+from ..glass import Menu
 from ..components import Card, ChipBar
 from ..config import prefs
 from ..forms import edit_item, delete_item
@@ -92,7 +93,7 @@ class BucketView(QWidget):
             self._add(name)
 
     def _menu(self, x, pos):
-        m = QMenu(self.win)
+        m = Menu(self.win)
         m.addAction(t("bk_undo_done") if x.get("done") else t("bk_mark_done"),
                     lambda: toggle_done(self.store, x))
         m.addAction(t("edit"), lambda: edit_item(self.win, "bucket", x))

@@ -4,15 +4,15 @@ import os
 import sys
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit, QPushButton, QScrollArea,
+from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QLineEdit, QScrollArea,
                              QWidget, QSpinBox, QFileDialog, QSlider, QStackedWidget, QButtonGroup, QFrame)
 
 from .config import day_today
 from .components import button
 from .config import prefs, BASE_DIR, DATA_DIR
 from .i18n import t
-from .theme import theme, VARIANTS, variant_label, current_variant, STYLES, ui_style
-from .widgets import ThemedDialog, ToggleSwitch, Divider
+from .theme import theme, current_name
+from .widgets import NavItem, ThemedDialog, ToggleSwitch, Divider
 
 
 class GradePointsDialog(ThemedDialog):
@@ -153,7 +153,7 @@ class PrefsDialog(ThemedDialog):
         body.setSpacing(0)
         outer.addLayout(body, 1)
         navw = QWidget()
-        navw.setObjectName("Nav")
+        navw.setObjectName("PrefsNav")
         navw.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         navw.setFixedWidth(232)
         nav = QVBoxLayout(navw)
@@ -188,13 +188,7 @@ class PrefsDialog(ThemedDialog):
             lay.addWidget(h)
             lay.addSpacing(8)
             first = True
-            b = QPushButton("   " + t(key))
-            b.setObjectName("NavItem")
-            b.setCheckable(True)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.setFixedHeight(40)
-            theme.icon(b, icon, "text", 22)
+            b = NavItem(t(key), icon)
             i = self.stack.count() - 1
             b.clicked.connect(lambda _=False, i=i: self.stack.setCurrentIndex(i))
             self.group.addButton(b, i)
@@ -238,12 +232,9 @@ class PrefsDialog(ThemedDialog):
         lay.addWidget(_row(t("gp_title"), b_gp, t("gp_sub")))
 
         section(t("appearance"))
-        self.c_theme = _combo([(v, variant_label(v)) for v in VARIANTS], current_variant())
+        self.c_theme = _combo([("dark", t("theme_dark")), ("light", t("theme_light"))], current_name())
         self.c_theme.currentIndexChanged.connect(lambda: theme.apply(self.c_theme.currentData()))
         lay.addWidget(_row(t("theme"), self.c_theme))
-        c_style = _combo([(s, t("style_" + s)) for s in STYLES], ui_style())
-        c_style.currentIndexChanged.connect(lambda: (prefs.set("ui_style", c_style.currentData()), theme.apply()))
-        lay.addWidget(_row(t("ui_style"), c_style, t("ui_style_sub")))
         c_lang = _combo([("tr", "Türkçe"), ("en", "English")], prefs.get("language", "tr"))
         c_lang.currentIndexChanged.connect(lambda: prefs.set("language", c_lang.currentData()))
         lay.addWidget(_row(t("language"), c_lang, t("language_sub")))
@@ -339,6 +330,21 @@ class PrefsDialog(ThemedDialog):
         vol.valueChanged.connect(lambda v: prefs.set("reminder_volume", int(v)))
         vol.sliderReleased.connect(self._try_sound)
         lay.addWidget(_row(t("rem_volume"), vol))
+        sp = QSpinBox()
+        sp.setRange(15, 240)
+        sp.setSingleStep(15)
+        sp.setSuffix(" " + t("dur_m", m="").strip())
+        sp.setValue(int(prefs.get("study_block_min", 75)))
+        sp.setFixedWidth(110)
+        sp.valueChanged.connect(lambda v: prefs.set("study_block_min", int(v)))
+        lay.addWidget(_row(t("pref_block_min"), sp, t("pref_block_min_sub")))
+        sp = QSpinBox()
+        sp.setRange(0, 24)
+        sp.setSuffix(" " + t("dur_h", h="").strip())
+        sp.setValue(int(prefs.get("clock_max_h", 4)))
+        sp.setFixedWidth(110)
+        sp.valueChanged.connect(lambda v: prefs.set("clock_max_h", int(v)))
+        lay.addWidget(_row(t("pref_clock_max"), sp, t("pref_clock_max_sub")))
         sw = ToggleSwitch(prefs.get("important_alarm", True))
         sw.toggled.connect(lambda v: prefs.set("important_alarm", v))
         lay.addWidget(_row(t("rem_important"), sw))

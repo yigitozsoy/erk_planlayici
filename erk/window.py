@@ -5,15 +5,15 @@ from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer, QByteArray
 from PyQt6.QtGui import QCursor, QKeySequence, QShortcut, QGuiApplication, QAction
-from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QStackedWidget,
-                             QMenu, QButtonGroup)
+from PyQt6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QStackedWidget, QButtonGroup)
 
+from .glass import Menu
 from .config import day_today
 from .config import prefs
 from .i18n import t, fmt_num
 from .theme import theme, current_name
 from .titlebar import TitleBar
-from .widgets import Toast
+from .widgets import NavItem, Toast
 
 user32 = ctypes.windll.user32
 user32.GetWindowLongW.restype = ctypes.c_long
@@ -34,16 +34,21 @@ class MONITORINFO(ctypes.Structure):
 
 
 class Nav(QWidget):
-    """Sol menü. Düzen navmenu'den gelir (göster / gizle, sıra, ad: sağ tık > Menüyü düzenle)."""
+    """Sol menü. Düzen navmenu'den gelir (göster / gizle, sıra, ad: sağ tık > Menüyü düzenle).
+    kamug'un yan paneli gibi: zeminden ayrı duran yuvarlak köşeli kart (#Nav), çevresinde boşluk."""
 
     def __init__(self, on_select, on_edit, parent=None):
         super().__init__(parent)
-        self.setObjectName("Nav")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedWidth(232)
+        self.setFixedWidth(228)
         self.on_select, self.on_edit = on_select, on_edit
-        v = QVBoxLayout(self)
-        v.setContentsMargins(12, 8, 12, 12)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(10, 6, 0, 10)
+        card = QWidget(self)
+        card.setObjectName("Nav")
+        card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        outer.addWidget(card)
+        v = QVBoxLayout(card)
+        v.setContentsMargins(8, 8, 8, 10)
         v.setSpacing(2)
         self.items = QVBoxLayout()
         self.items.setContentsMargins(0, 0, 0, 0)
@@ -56,50 +61,26 @@ class Nav(QWidget):
         v.addWidget(self.foot)
         self.group = None
         self.btns = {}
-        self._mac = None
         self.rebuild()
-        theme.changed.connect(self._style_changed)
-
-    def _style_changed(self, _=None):
-        from .theme import is_mac
-        if is_mac() != self._mac:   # mac kipinde satırlar daha alçak, ayırıcı çizgi yerine boşluk
-            cur = next((k for k, b in self.btns.items() if b.isChecked()), None)
-            self.rebuild()
-            if cur:
-                self.set_current(cur)
 
     def rebuild(self):
         from . import navmenu
         from .components import clear_layout
-        from .theme import is_mac
-        self._mac = mac = is_mac()
-        self.setFixedWidth(210 if mac else 232)
-        self.layout().setContentsMargins(*((10, 10, 10, 12) if mac else (12, 8, 12, 12)))
-        self.items.setSpacing(1 if mac else 2)
         clear_layout(self.items)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.btns = {}
         for key in navmenu.visible():
             if key == "-":
-                if mac:
-                    self.items.addSpacing(14)
-                    continue
-                self.items.addSpacing(6)
+                self.items.addSpacing(5)
                 d = QWidget()
                 d.setObjectName("Divider")
                 d.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
                 d.setFixedHeight(1)
                 self.items.addWidget(d)
-                self.items.addSpacing(6)
+                self.items.addSpacing(5)
                 continue
-            b = QPushButton(("  " if mac else "   ") + navmenu.label(key).replace("&", "&&"))
-            b.setObjectName("NavItem")
-            b.setCheckable(True)
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.setFixedHeight(30 if mac else 40)
-            theme.icon(b, navmenu.icon(key), "text2" if mac else "text", 17 if mac else 22)
+            b = NavItem(navmenu.label(key), navmenu.icon(key))
             b.clicked.connect(lambda _=False, k=key: self.on_select(k))
             self.group.addButton(b)
             self.items.addWidget(b)
@@ -109,7 +90,7 @@ class Nav(QWidget):
         return list(self.btns)
 
     def contextMenuEvent(self, e):
-        m = QMenu(self)
+        m = Menu(self)
         m.addAction(t("nav_edit"), self.on_edit)
         m.exec(e.globalPos())
 
@@ -154,6 +135,7 @@ class MainWindow(QMainWindow):
         from .clock import Clock
         self.clock = Clock(store, self)          # kronometre / zamanlayıcı (ders, meditasyon)
         self.clock.finished.connect(self._clock_done)
+        self.clock.overrun.connect(self._clock_overrun)
         from .clock_ui import ClockPill
         self.clock_pill = ClockPill(self)
         self.titlebar.layout().insertWidget(self.titlebar.layout().indexOf(self.titlebar.btn_add), self.clock_pill)
@@ -303,10 +285,17 @@ class MainWindow(QMainWindow):
     def toast(self, text, action=None, callback=None):
         self.toast_w.show_text(text, action, callback)
 
+    def _clock_overrun(self, sec):
+        from .clock_ui import ask_overrun
+        ask_overrun(self, sec)
+
     def _clock_done(self, rec):
         if rec:
-            self.toast(t("clock_saved", m=fmt_num(rec.get("minutes"), 0),
-                         x=t("clock_" + (rec.get("kind") or "study"))))
+            msg = t("clock_saved", m=fmt_num(rec.get("minutes"), 0), x=t("clock_" + (rec.get("kind") or "study")))
+            fill = self.clock.last_fill
+            if fill and fill[1]:
+                msg += " · " + t("clock_squares", n=fill[1])
+            self.toast(msg)
 
     def open_palette(self):
         """Ctrl+K: global arama ve komut paleti."""
@@ -320,7 +309,7 @@ class MainWindow(QMainWindow):
 
     def quick_add_menu(self):
         from .forms import edit_item
-        m = QMenu(self)
+        m = Menu(self)
         a = QAction(t("qc_title") + "	Ctrl+N", m)
         a.triggered.connect(self.quick_command)
         m.addAction(a)

@@ -10,9 +10,10 @@ TemplatesCard, RecordsCard, BodyCard   spor sayfasındaki kartlar (giriş: pages
 from PyQt6.QtCore import Qt, QPointF, QRectF, QTimer
 from PyQt6.QtGui import QPainter, QPainterPath, QColor, QPen, QFont, QFontMetrics
 from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox,
-                             QSpinBox, QDoubleSpinBox, QPushButton, QScrollArea, QFrame, QMenu,
+                             QSpinBox, QDoubleSpinBox, QPushButton, QScrollArea, QFrame,
                              QMessageBox, QInputDialog, QCompleter)
 
+from ..glass import Menu
 from .. import fitness
 from ..components import Card, Row, ChipBar, button, sub_label
 from ..config import prefs, day_today
@@ -543,7 +544,7 @@ class TemplatesCard(Card):
             self.empty(t("tpl_empty"))
 
     def _menu(self, tp, pos):
-        m = QMenu(self)
+        m = Menu(self)
         m.addAction(t("tpl_start"), lambda: open_workout(self.win, template=tp))
         m.addAction(t("edit"), lambda: edit_template(self.win, tp))
         m.addSeparator()

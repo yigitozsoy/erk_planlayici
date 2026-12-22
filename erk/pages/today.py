@@ -560,9 +560,9 @@ class TodayPage(Page):
             if it.get("from") == iso and it.get("until") == iso:
                 self._apply_move(coll, it["id"], fields, msg)
                 return
-            from PyQt6.QtWidgets import QMenu
+            from ..glass import Menu
             from PyQt6.QtGui import QAction, QCursor
-            m = QMenu(self)
+            m = Menu(self)
             head = QAction(t("tl_move_repeat", a=hhmm(a), b=end), m)
             head.setEnabled(False)
             m.addAction(head)

@@ -1,8 +1,9 @@
 """Form alan bileşenleri: tarih / saat, kategori, bağlantı, görsel, gün seçiciler; sayı biçimleri."""
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QAction
-from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget, QMenu, QButtonGroup
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget, QButtonGroup
 
+from ..glass import Menu
 from ..config import day_today
 from ..components import button
 from ..i18n import t, WEEKDAYS_SHORT
@@ -138,7 +139,7 @@ class LinksPicker(QPushButton):
         self.setToolTip("\n".join(names))
 
     def _menu(self):
-        m = QMenu(self)
+        m = Menu(self)
         any_item = False
         for coll, key in (("habits", "nav_habits"), ("courses", "courses"), ("projects", "projects")):
             items = sorted(self.store.all(coll), key=lambda x: (x.get("name") or "").lower())

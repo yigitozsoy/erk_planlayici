@@ -11,15 +11,15 @@ Konsolun kendi komutları: help, clear (cls), go <sayfa>, exit. Geri kalan her �
 """
 import shlex
 
-from PyQt6.QtCore import Qt, QEvent, QObject, QPropertyAnimation, QEasingCurve, QRect
-from PyQt6.QtGui import QFont, QTextCharFormat, QTextCursor, QColor
+from PyQt6.QtCore import Qt, QEvent, QObject, QPropertyAnimation, QEasingCurve, QRect, QTimer
+from PyQt6.QtGui import QFont, QPainter, QTextCharFormat, QTextCursor, QColor
 from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QPlainTextEdit, QLineEdit, QLabel,
                              QAbstractSpinBox, QTextEdit)
 
-from . import cli
+from . import cli, glass
 from .config import prefs
 from .i18n import t
-from .theme import theme, color
+from .theme import theme, color, RADIUS
 
 SCAN_CODE = 41                          # Esc'nin altındaki tuş (US ` / TR-Q ")
 _FALLBACK_KEYS = (Qt.Key.Key_QuoteDbl, Qt.Key.Key_QuoteLeft, Qt.Key.Key_Eacute, Qt.Key.Key_AsciiTilde)
@@ -46,7 +46,7 @@ class Console(QWidget):
         super().__init__(win.centralWidget())
         self.win = win
         self.setObjectName("Console")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self._glass = None
         self.hide()
         v = QVBoxLayout(self)
         v.setContentsMargins(14, 10, 14, 10)
@@ -90,19 +90,37 @@ class Console(QWidget):
         self._anim = None
         self._greeted = False
         theme.bind(self, Console._restyle)
+        win.stack.currentChanged.connect(lambda _i: QTimer.singleShot(0, self._refresh_glass))
 
     # ------------------------------------------------------------ görünüm
+    def _shoot(self):
+        """Cam zemin panelin SON yerine göre bir kez hesaplanır; açılırken üstten kayarak görünür."""
+        r, now = self._target_rect(), self.geometry()
+        self.setGeometry(r)
+        self._glass = glass.render(glass.under(self), radius=0, dense=True)
+        self.setGeometry(now)
+        self.update()
+
+    def _refresh_glass(self, *_):
+        if self.isVisible():
+            self._shoot()
+
+    def paintEvent(self, _e):
+        if self._glass is not None:
+            p = QPainter(self)
+            p.drawImage(0, 0, self._glass)
+
     def _restyle(self):
+        self._refresh_glass()
         self.setStyleSheet(f"""
-            #Console {{ background: {color('bg')}; border-bottom: 1px solid {color('divider')}; }}
             #ConsoleTitle {{ color: {color('text')}; font-weight: 600; }}
             #ConsoleHint {{ color: {color('text3')}; }}
             #ConsoleOut, #ConsoleIn, #ConsolePrompt {{ font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
                                                        font-size: 13px; }}
-            #ConsoleOut {{ background: {color('bg')}; color: {color('text')}; border: none; }}
+            #ConsoleOut {{ background: transparent; color: {color('text')}; border: none; }}
             #ConsolePrompt {{ color: {color('text2')}; font-size: 15px; }}
-            #ConsoleIn {{ background: {color('card')}; color: {color('text')}; border: 1px solid {color('input_border')};
-                          border-radius: 6px; padding: 6px 8px; }}
+            #ConsoleIn {{ background: {color('ctrl')}; color: {color('text')}; border: 1px solid {color('ctrl_border')};
+                          border-radius: {RADIUS}px; padding: 6px 8px; }}
         """)
 
     def _target_rect(self):
@@ -114,6 +132,7 @@ class Console(QWidget):
     def reposition(self):
         if self.isVisible() and (self._anim is None or self._anim.state() != QPropertyAnimation.State.Running):
             self.setGeometry(self._target_rect())
+            self._shoot()
 
     def is_open(self):
         return self.isVisible()
@@ -124,8 +143,9 @@ class Console(QWidget):
             self._write(t("con_welcome"), "text3")
         r = self._target_rect()
         self.setGeometry(QRect(r.x(), r.y(), r.width(), 0))
-        self.show()
         self.raise_()
+        self._shoot()
+        self.show()
         self._animate(r)
         self.edit.setFocus()
 

@@ -13,8 +13,9 @@ import math
 
 from PyQt6.QtCore import Qt, QRectF, pyqtSignal
 from PyQt6.QtGui import QPainter, QPen, QFontMetrics
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu, QInputDialog
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QInputDialog
 
+from ..glass import Menu
 from ..components import sub_label
 from ..config import day_today
 from ..i18n import t
@@ -212,7 +213,7 @@ class StudyRows(QWidget):
         r, c = self._at(e.pos())
         if not 0 <= r < len(self.rows):
             return
-        m = QMenu(self)
+        m = Menu(self)
         m.addAction(t("study_rename"), lambda: self.rename(r))
         if 0 <= c < self.rows[r]["n"] - 1:
             m.addAction(t("study_cut_after"), lambda: self.cut(r, c + 1))

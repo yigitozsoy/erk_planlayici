@@ -8,9 +8,9 @@ prefs:
 import uuid
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit, QWidget, QScrollArea,
-                             QMenu, QMessageBox, QFrame)
+from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit, QWidget, QScrollArea, QMessageBox, QFrame)
 
+from .glass import Menu
 from .config import prefs
 from .components import clear_layout, button, sub_label
 from .i18n import t, S
@@ -259,7 +259,7 @@ class NavEditor(ThemedDialog):
             self.names.pop(k, None)
 
     def _pick_icon(self, k, btn):
-        m = QMenu(self)
+        m = Menu(self)
         for ic in CAT_ICON_CHOICES:
             a = m.addAction(icons.icon(ic, color("text"), 20), "")
             a.triggered.connect(lambda _=False, ic=ic: self._set_icon(k, ic))

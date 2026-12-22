@@ -13,9 +13,10 @@ import os
 
 from PyQt6.QtCore import Qt, QPointF, QRectF, QStringListModel, pyqtSignal
 from PyQt6.QtGui import QPainter, QPainterPath, QColor, QPen, QTransform
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QCompleter, QMenu,
+from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLineEdit, QCompleter,
                              QSizePolicy, QLabel)
 
+from ..glass import Menu
 from ..components import Card, ChipBar, Row, ResponsiveRow, button, sub_label
 from ..config import prefs
 from ..forms import bind_row
@@ -390,7 +391,7 @@ class PlacesView(QWidget):
     # ------------------------------------------------------------ menüler
     def _status_menu(self, kind, key, name, gpos, extra=None):
         cur = (find_place(self.store, kind, key) or {}).get("status")
-        m = QMenu(self.win)
+        m = Menu(self.win)
         hdr = m.addAction(name)
         hdr.setEnabled(False)
         m.addSeparator()

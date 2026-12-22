@@ -368,8 +368,8 @@ class CvView(QWidget):
         if prof:
             item_menu(self.win, "cv", prof, pos, extra)
         else:
-            from PyQt6.QtWidgets import QMenu
-            m = QMenu(self.win)
+            from ..glass import Menu
+            m = Menu(self.win)
             m.addAction(t("cv_photo_pick"), self._pick_photo)
             m.exec(pos)
 

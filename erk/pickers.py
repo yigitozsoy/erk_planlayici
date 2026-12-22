@@ -9,11 +9,12 @@ Tekerlek ya da ↑↓ = ±15 dk. İkisi de changed sinyali verir; value() / set_
 from datetime import date, timedelta, datetime
 
 from PyQt6.QtCore import Qt, QPoint, pyqtSignal
-from PyQt6.QtWidgets import (QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QLineEdit,
+from PyQt6.QtWidgets import (QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton, QLineEdit,
                              QApplication, QStackedWidget, QWidget)
 
 from .config import day_today
 from .i18n import t, fmt_long_date, fmt_month, WEEKDAYS_SHORT, MONTHS_LONG
+from .glass import GlassPopup
 from .widgets import IconButton
 
 
@@ -27,14 +28,12 @@ def _chip(text, checked=False):
     return b
 
 
-class _Popup(QFrame):
-    """Düğmenin altında açılan, dışarı tıklayınca kapanan pencere."""
+class _Popup(GlassPopup):
+    """Düğmenin altında açılan, dışarı tıklayınca kapanan cam pencere."""
 
     def __init__(self, anchor):
-        super().__init__(anchor, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint |
-                         Qt.WindowType.NoDropShadowWindowHint)
+        super().__init__(anchor)
         self.setObjectName("PickPopup")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         self.anchor = anchor
 
@@ -46,7 +45,7 @@ class _Popup(QFrame):
         x = min(max(scr.left() + 4, p.x()), scr.right() - self.width() - 4)
         y = p.y() if p.y() + self.height() <= scr.bottom() - 4 else a.mapToGlobal(QPoint(0, 0)).y() - self.height() - 4
         self.move(x, max(scr.top() + 4, y))
-        self.show()
+        self.show_glass()
 
 
 class _Field(QPushButton):

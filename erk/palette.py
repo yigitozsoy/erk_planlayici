@@ -7,7 +7,7 @@ from .components import Row, clear_layout
 from .forms import edit_item
 from .i18n import t, fmt_day, fmt_money, due_badge
 from .store import parse_date
-from .widgets import ThemedDialog
+from .glass import GlassDialog
 
 _TR_FOLD = str.maketrans({
     "İ": "i", "I": "ı", "Ç": "ç", "Ğ": "ğ", "Ö": "ö", "Ş": "ş", "Ü": "ü",
@@ -307,7 +307,7 @@ def search(store, query: str, win=None, limit: int = MAX_RESULTS):
     return [it for _sc, it in scored[:limit]]
 
 
-class PaletteDialog(ThemedDialog):
+class PaletteDialog(GlassDialog):
     """Ctrl+K global arama ve komut paleti."""
 
     def __init__(self, win):
